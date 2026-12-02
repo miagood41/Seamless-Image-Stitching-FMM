@@ -138,9 +138,9 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="Align.cpp" />
+    <ClCompile Include="ImageAligner.cpp" />
     <ClCompile Include="Blend.cpp" />
-    <ClCompile Include="FeatureMap.cpp" />
+    <ClCompile Include="CostMap.cpp" />
     <ClCompile Include="Main.cpp" />
     <ClCompile Include="PotentialField.cpp" />
     <ClCompile Include="Seam.cpp" />
@@ -160,9 +160,9 @@
     <Image Include="bonsai.jpeg" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Align.h" />
+    <ClInclude Include="ImageAligner.h" />
     <ClInclude Include="Blend.h" />
-    <ClInclude Include="FeatureMap.h" />
+    <ClInclude Include="CostMap.h" />
     <ClInclude Include="PotentialField.h" />
     <ClInclude Include="Seam.h" />
   </ItemGroup>

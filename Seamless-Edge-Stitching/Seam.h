@@ -4,32 +4,44 @@
 using namespace cv;
 using std::vector;
 
-namespace seam {
+class Seam 
+{
+public:
+	Seam(const Mat& leftImage, const Mat& rightImage, const Mat& imageMask, Point start, Point end);
 
-	struct QualityIndicators
-	{
-		vector<float> sdsim;
-		vector<float> mae;
-		float meanSDSIM;
-		float meanMAE;
-	};
+	void findSeam();
+	void evaluateSeam();
+	void optimizeSeam(int window);
 
-	vector<Point> extractSeam(Mat& arrivalTime, Point start, Point end);
-	vector<Point> findSeam(Mat& leftImage, Mat& rightImage, Mat& imageMask, Point start, Point end);
+	vector<Point> getSeam() const;
+	vector<float> getSDSIM() const;
+	vector<float> getMAE() const;
+	float getMeanSDSIM() const;
+	float getMeanMAE() const;
 
-	QualityIndicators evalSeam(Mat& leftImage, Mat& rightImage, vector<Point> seam);
+private:
+	// Inputs
+	Mat leftImage;
+	Mat rightImage;
+	Mat imageMask;
+	Point seamStart;
+	Point seamEnd;
 
-	int truncateSeam(QualityIndicators& indicators, int window);
+	// findSeam
+	vector<Point> seam;
 
-	Mat remainingImage(Mat& imageMask, Point truncation, Point start, Point end);
+	// evaluateSeam
+	vector<float> sdsim;
+	vector<float> mae;
+	float meanSDSIM;
+	float meanMAE;
 
-	vector<Point> optimizeSeam(
-		Mat& leftImage, 
-		Mat& rightImage, 
-		Mat& imageMask, 
-		vector<Point>& seam, 
-		Point start, 
-		Point end
-	);
+	vector<Point> findSeam(const Mat& imageMask, Point start, Point end);
+	vector<Point> extractSeam(const Mat& arrivalTime, Point start, Point end);
+	vector<Point> optimizeSeam();
+	
+	Point truncateSeam(int window);
+	Mat findRemainingImage(Point truncation);
+};
 
-}
+

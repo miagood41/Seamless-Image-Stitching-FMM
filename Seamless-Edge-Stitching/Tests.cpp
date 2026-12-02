@@ -1,5 +1,5 @@
-#include "Align.h"
-#include "FeatureMap.h"
+#include "ImageAligner.h"
+#include "CostMap.h"
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
 #include <opencv2/highgui.hpp>
@@ -27,16 +27,19 @@ namespace tests
 
 		try
 		{
-			align::ImageOverlap overlap = align::alignImages(leftImage, rightImage);
-			cout << "ROI: " << overlap.ROI << endl;
-			cout << "Seam start: " << overlap.seamStart << ", seam end: " << overlap.seamEnd << endl;
+			ImageAligner aligner(leftImage, rightImage);
+			aligner.alignImages();
 
-			Mat view = overlap.leftImage.clone();
-			circle(view, overlap.seamStart, 6, Scalar(0, 255, 255), 2);
-			circle(view, overlap.seamEnd, 6, Scalar(0, 255, 255), 2);
+			cout << "ROI: " << aligner.getROI() << endl;
+			cout << "Seam start: " << aligner.getSeamStart() << endl;
+			cout << "Seam end:   " << aligner.getSeamEnd() << endl;
+
+			Mat view = aligner.getLeftOverlap().clone();
+			circle(view, aligner.getSeamStart(), 6, Scalar(0, 255, 255), 2);
+			circle(view, aligner.getSeamEnd(), 6, Scalar(0, 255, 255), 2);
 			imshow("Left overlap", view);
-			imshow("Right overlap", overlap.rightImage);
-			imshow("Mask", overlap.imageMask);
+			imshow("Right overlap", aligner.getRightOverlap());
+			imshow("Mask", aligner.getMask());
 			waitKey(0);
 		}
 		catch (const runtime_error& e)
@@ -46,28 +49,28 @@ namespace tests
 	}
 
 	// Builds the color map, then shows and saves it
-	void testColorMap(align::ImageOverlap& overlap)
+	void testColorMap(CostMap& costMap)
 	{
-		Mat colorMap = features::calculateColorMap(overlap.leftImage, overlap.rightImage, overlap.imageMask);
+		Mat colorMap = costMap.getColorMap();
 		imwrite("OutputImages/color_map.png", colorMap);
 		imshow("Color map", colorMap);
 	}
 
 	// Builds the edge map, then shows and saves it
-	void testEdgeMap(align::ImageOverlap& overlap)
+	void testEdgeMap(CostMap& costMap)
 	{
-		Mat edgeMap = features::calculateEdgeMap(overlap.leftImage, overlap.rightImage, overlap.imageMask);
+		Mat edgeMap = costMap.getEdgeMap();
 		imwrite("OutputImages/edge_map.png", edgeMap);
 		imshow("Edge map", edgeMap);
 	}
 
 	// Builds the texture map, then shows and saves it
-	void testTextureMap(align::ImageOverlap& overlap)
+	void testTextureMap(CostMap& costMap)
 	{
 	}
 
 	// Builds the saliency map, then shows and saves it
-	void testSaliencyMap(align::ImageOverlap& overlap)
+	void testSaliencyMap(CostMap& costMap)
 	{
 	}
 
@@ -83,18 +86,21 @@ namespace tests
 
 		try
 		{
-			align::ImageOverlap img = align::alignImages(leftImage, rightImage);
+			ImageAligner aligner(leftImage, rightImage);
+			aligner.alignImages();
 
-			Mat colorMap = features::calculateColorMap(img.leftImage, img.rightImage, img.imageMask);
-			Mat edgeMap  = features::calculateEdgeMap(img.leftImage, img.rightImage, img.imageMask);
+			imwrite("OutputImages/left_overlap.png", aligner.getLeftOverlap());
+			imwrite("OutputImages/right_overlap.png", aligner.getRightOverlap());
+			imshow("Left overlap", aligner.getLeftOverlap());
+			imshow("Right overlap", aligner.getRightOverlap());
 
-			imwrite("OutputImages/left_overlap.png", img.leftImage);
-			imwrite("OutputImages/right_overlap.png", img.rightImage);
+			CostMap costMap(aligner.getLeftOverlap(), aligner.getRightOverlap(), aligner.getMask());
+			costMap.buildCostMap();
 
-			testColorMap(img);
-			testEdgeMap(img);
-			testTextureMap(img);
-			testSaliencyMap(img);
+			testColorMap(costMap);
+			testEdgeMap(costMap);
+			testTextureMap(costMap);
+			testSaliencyMap(costMap);
 			waitKey(0);
 		}
 		catch (const runtime_error& e)

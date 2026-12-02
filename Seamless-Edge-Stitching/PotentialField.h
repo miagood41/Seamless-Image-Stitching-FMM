@@ -6,12 +6,20 @@
 #include <functional>
 using namespace cv;
 using std::vector;
+using std::priority_queue;
+using std::greater;
 
 constexpr float INF = std::numeric_limits<float>::infinity();
 
-namespace seam {
+class PotentialField
+{
+public:
+	PotentialField(Mat& costMap, Mat& imageMask);
+	Mat buildPotentialField(Point start);
 
-	enum PixelStatus {
+private:
+	enum PixelStatus 
+	{
 		Far = 0,
 		Narrow = 1,
 		Alive = 2,
@@ -29,21 +37,12 @@ namespace seam {
 		}
 	};
 
-	class PotentialField
-	{
-	public:
-		PotentialField(Mat& costMap, Mat& imageMask);
-		Mat buildPotentialField(Point start);
+	Mat costMap;
+	Mat arrivalTime;
+	Mat statusMap;
 
-	private:
-		Mat costMap;
-		Mat arrivalTime;
-		Mat statusMap;
+	priority_queue< QueuePixel, vector<QueuePixel>, greater<QueuePixel> > narrowBand;
 
-		std::priority_queue< QueuePixel, vector<QueuePixel>, std::greater<QueuePixel> > narrowBand;
-
-		float getKnownTime(int x, int y) const;
-		float calculateArrivalTime(Point pixel) const;
-	};
-
-}
+	float getKnownTime(int x, int y) const;
+	float calculateArrivalTime(Point pixel) const;
+};

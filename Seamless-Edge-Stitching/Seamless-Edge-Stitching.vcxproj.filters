@@ -18,13 +18,13 @@
     <ClCompile Include="Main.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Align.cpp">
+    <ClCompile Include="ImageAligner.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Tests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="FeatureMap.cpp">
+    <ClCompile Include="CostMap.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="PotentialField.cpp">
@@ -47,10 +47,10 @@
     </Image>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Align.h">
+    <ClInclude Include="ImageAligner.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="FeatureMap.h">
+    <ClInclude Include="CostMap.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Seam.h">
