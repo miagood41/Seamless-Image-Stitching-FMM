@@ -2,6 +2,11 @@
 **Project Owner:** Mia Good \
 **Whitepaper:** https://ietresearch.onlinelibrary.wiley.com/doi/epdf/10.1049/ipr2.12925 
 
+## Requirements to Run
+- 2 images, with an overlapping area
+- opencv_contrib 
+
+
 ## An overall rough flow of the program is as follows:
 
 - Detect features in 2 images using SIFT

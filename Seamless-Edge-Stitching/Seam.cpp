@@ -19,8 +19,6 @@ vector<Point> Seam::extractSeam(const Mat& arrivalTime, Point start, Point end)
 	return vector<Point> { (0, 0) };
 }
 	
-
-	
 void Seam::evaluateSeam()
 {
 

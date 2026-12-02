@@ -3,6 +3,8 @@
 #include <opencv2/calib3d.hpp>
 #include <opencv2/highgui.hpp>
 #include <opencv2/features2d.hpp>
+#include <opencv2/saliency.hpp>
+#include <opencv2/photo.hpp>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -85,7 +87,7 @@ void CostMap::calculateColorMap()
 	Mat colorDist;
 	sqrt(sumOfSquares, colorDist);
 
-	// Scale only the pixels in the mask area to 0-255
+	// Scale pixels in the mask area to 0-255
 	normalize(colorDist, colorMap, 0, 255, NORM_MINMAX, CV_8U, imageMask);
 }
 
@@ -134,15 +136,90 @@ void CostMap::calculateEdgeMap()
 
 void CostMap::calculateTextureMap()
 {
+	// Convert to grayscale
+	Mat leftGray, rightGray;
+	cvtColor(leftOverlap, leftGray, COLOR_BGR2GRAY);
+	cvtColor(rightOverlap, rightGray, COLOR_BGR2GRAY);
+
+	// Cartoon layer
+	Mat leftCartoon, rightCartoon;
+	denoise_TVL1(vector<Mat>{ leftGray }, leftCartoon, 0.5, 30);
+	denoise_TVL1(vector<Mat>{ rightGray }, rightCartoon, 0.5, 30);
+
+	// Texture layer (original - cartoon = texture)
+	Mat leftTexture, rightTexture;
+	subtract(leftGray, leftCartoon, leftTexture, noArray(), CV_32F);
+	subtract(rightGray, rightCartoon, rightTexture, noArray(), CV_32F);
+
+	Mat textureDiff;
+	absdiff(leftTexture, rightTexture, textureDiff);
+	normalize(textureDiff, textureMap, 0, 255, NORM_MINMAX, CV_8U, imageMask);
 }
 
 void CostMap::calculateSaliencyMap()
 {
+	Ptr<saliency::StaticSaliencyFineGrained> detector;
+	detector = saliency::StaticSaliencyFineGrained::create();
+
+	Mat leftSaliency, rightSaliency;
+	detector->computeSaliency(leftOverlap, leftSaliency);
+	detector->computeSaliency(rightOverlap, rightSaliency);
+
+	// Merge the left and right saliency maps by taking the maximum
+	Mat saliencyMax;
+	max(leftSaliency, rightSaliency, saliencyMax);
+
+	normalize(saliencyMax, saliencyMap, 0, 255, NORM_MINMAX, CV_8U, imageMask);
 }
 
+// Eq 7: L(i) + G(i) = 4 * M * N
+// L(i) is the number of pixel points with grey value smaller than i
+// G(i) is the number of pixel points with grey value greater than i
+// 4 feature maps of M by N size
+
+// Eq 8: L(t) / G(t) greater than or equal to `alpha` or 0.3
+// t is the greyscale threshold to be found
 void CostMap::calculateWeights()
 {
+	// Create 4 histograms, one for each feature map
+	// and combine them into a single histogram
+	int histSize = 256;
+	float rangeLvl[] = { 0.0f, 256.0 };
+	const float* range = { rangeLvl };
 
+	vector<Mat> featureMaps = { colorMap, edgeMap, textureMap, saliencyMap };
+	vector<Mat> histograms(featureMaps.size());
+	Mat combinedHist = Mat::zeros(histSize, 1, CV_32F);
+
+	for (int i = 0; i < featureMaps.size(); i++)
+	{
+		calcHist(&featureMaps[i], 1, 0, imageMask, histograms[i], 1, &histSize, &range);
+		combinedHist += histograms[i];
+	}
+
+	int    grayLevel   = 0; // i
+	double totalPixels = sum(combinedHist)[0]; // 4 x M x N
+	double countBelow  = 0; // L(i)
+	double countAbove  = totalPixels - countBelow; // G(i)
+	
+	while ( (countBelow / countAbove < ALPHA) && grayLevel < 256 )
+	{
+		countBelow += combinedHist.at<float>(grayLevel);
+		countAbove =  totalPixels - countBelow;
+		grayLevel++;
+	}
+
+	threshold = grayLevel;
+
+	for (int i = 0; i < histograms.size(); i++)
+	{
+		double mapPixelsBelowT = 0;
+		for (int lvl = 0; lvl < threshold; lvl++)
+		{
+			mapPixelsBelowT += histograms[i].at<float>(lvl);
+		}
+		weights.push_back(mapPixelsBelowT / countBelow);
+	}
 }
 
 void CostMap::buildCostMap()
@@ -155,6 +232,20 @@ void CostMap::buildCostMap()
 	calculateEdgeMap();
 	calculateTextureMap();
 	calculateSaliencyMap();
+
+	calculateWeights();
+
+	vector<Mat> featureMaps = { colorMap, edgeMap, textureMap, saliencyMap };
+	for (int i = 0; i < featureMaps.size(); i++) 
+	{
+		featureMaps[i].convertTo(featureMaps[i], CV_32F);
+		featureMaps[i] *= weights[i];
+		costMap += featureMaps[i];
+	}
+
+	// Clamp values in costMap to a minimum value of 0.001
+	// this is to avoid a 1/cost being infinite
+	max(costMap, 0.001, costMap);
 }
 
 Mat CostMap::getCostMap()

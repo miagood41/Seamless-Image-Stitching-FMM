@@ -38,7 +38,6 @@ private:
 
 	vector<Point> findSeam(const Mat& imageMask, Point start, Point end);
 	vector<Point> extractSeam(const Mat& arrivalTime, Point start, Point end);
-	vector<Point> optimizeSeam();
 	
 	Point truncateSeam(int window);
 	Mat findRemainingImage(Point truncation);
