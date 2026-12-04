@@ -13,10 +13,26 @@ vector<Point> Seam::findSeam(const Mat& imageMask, Point start, Point end)
 {
 	return vector<Point> { (0, 0) };
 }
-	
+
+// Starting with a 8-connector greedy descent
+// Future: sub-pixel gradient descent
 vector<Point> Seam::extractSeam(const Mat& arrivalTime, Point start, Point end)
 {
-	return vector<Point> { (0, 0) };
+	Rect boundary(0, 0, arrivalTime.cols, arrivalTime.rows);
+
+	vector<Point> path;  // descent path
+	Point current = end; // start at end
+	path.push_back(current);
+
+	while (current != start)
+	{
+		Point next = current;
+		float lowest = arrivalTime.at<float>(current);
+
+		// Check 8 neightbors
+
+
+	}
 }
 	
 void Seam::evaluateSeam()

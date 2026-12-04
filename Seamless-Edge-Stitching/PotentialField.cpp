@@ -2,7 +2,11 @@
 #include "PotentialField.h"
 
 PotentialField::PotentialField(Mat& costMap, Mat& imageMask)
+	: costMap(costMap)
 {
+	arrivalTime = Mat(costMap.size(), CV_32F, Scalar(INF));
+	statusMap = Mat(costMap.size(), CV_8U, Scalar(Far));
+	statusMap.setTo(Blocked, imageMask == 0);
 }
 
 // Take the pixel with the smallest arrival time out of the queue. 
@@ -20,15 +24,6 @@ PotentialField::PotentialField(Mat& costMap, Mat& imageMask)
 //  Repeat until the queue is empty
 Mat PotentialField::buildPotentialField(Point seamStart)
 {
-	Mat potentialField; // temp
-
-	Mat arrivalTime(costMap.size(), CV_32F, Scalar(INF));
-	Mat statusMap(costMap.size(), CV_8UC1, Scalar(Far));
-	//statusMap.setTo(Blocked, imageMask == 0);
-
-	// A min-heap priority queue
-	std::priority_queue<QueuePixel, vector<QueuePixel>, std::greater<QueuePixel>> narrowBand;
-
 	// Wave starts at the seam start at Time 0
 	arrivalTime.at<float>(seamStart) = 0.0f;
 	statusMap.at<uchar>(seamStart) = Narrow;
@@ -51,7 +46,7 @@ Mat PotentialField::buildPotentialField(Point seamStart)
 		{
 			Point neighbor(p.x + dx[i], p.y + dy[i]);
 
-			if (neighbor.x < 0 || neighbor.y < 0 || neighbor.x >= costMap.cols || neighbor.y >= costMap.rows)
+			if (!Rect(0, 0, costMap.cols, costMap.rows).contains(neighbor))
 			{
 				continue;
 			}
@@ -69,15 +64,48 @@ Mat PotentialField::buildPotentialField(Point seamStart)
 
 		}
 	}
-	return potentialField;
+	return arrivalTime;
 }
 
-float PotentialField::getKnownTime(int x, int y) const
+float PotentialField::getKnownTime(Point pixel) const
 {
-	return 0.0f;
+	// Not in the costMap bounds
+	if (!Rect(0, 0, costMap.cols, costMap.rows).contains(pixel))
+	{
+		return INF;
+	}
+
+	// Not finalized
+	if (statusMap.at<uchar>(pixel) != Alive)
+	{
+		return INF;
+	}
+
+	return arrivalTime.at<float>(pixel);
 }
-	
-float PotentialField::calculateArrivalTime(Point neighbor) const
+
+// T1 = min(T(x - deltaX, y), T(x + deltaX, y))
+// T2 = min(T(x, y - deltaY), T(x, y + deltaY))
+// T = T1 + T2 + sqrt(2 * (1 / V)^2 - (T1 - T2)^2
+// or T = 1 / V + min(T1, T2)
+float PotentialField::calculateArrivalTime(Point pixel) const
 {
-	return 0.0f;
+	float left  = getKnownTime(pixel + Point(-1, 0));
+	float right = getKnownTime(pixel + Point(1, 0));
+	float up    = getKnownTime(pixel + Point(0, -1));
+	float down  = getKnownTime(pixel + Point(0, 1));
+
+	float T1 = min(left, right);
+	float T2 = min(up, down);
+
+	float cost = costMap.at<float>(pixel); // 1 / V
+	float diff = abs(T1 - T2);
+
+	if (cost > diff)
+	{
+		return (T1 + T2 + sqrt(2 * cost * cost - diff * diff)) / 2;
+	}
+	
+	return cost + min(T1, T2);
+	
 }

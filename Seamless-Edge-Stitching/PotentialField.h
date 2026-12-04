@@ -9,7 +9,7 @@ using std::vector;
 using std::priority_queue;
 using std::greater;
 
-constexpr float INF = std::numeric_limits<float>::infinity();
+
 
 class PotentialField
 {
@@ -43,6 +43,7 @@ private:
 
 	priority_queue< QueuePixel, vector<QueuePixel>, greater<QueuePixel> > narrowBand;
 
-	float getKnownTime(int x, int y) const;
+	float getKnownTime(Point pixel) const;
 	float calculateArrivalTime(Point pixel) const;
+	const float INF = std::numeric_limits<float>::infinity();
 };
