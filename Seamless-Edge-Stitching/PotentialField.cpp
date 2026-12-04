@@ -1,7 +1,7 @@
 #include "Seam.h"
 #include "PotentialField.h"
 
-PotentialField::PotentialField(Mat& costMap, Mat& imageMask)
+PotentialField::PotentialField(const Mat& costMap, const Mat& imageMask)
 	: costMap(costMap)
 {
 	arrivalTime = Mat(costMap.size(), CV_32F, Scalar(INF));

@@ -1,5 +1,7 @@
 #pragma once
 #include <opencv2/core.hpp>
+#include <opencv2/opencv.hpp>
+#include <algorithm>
 #include <vector>
 using namespace cv;
 using std::vector;

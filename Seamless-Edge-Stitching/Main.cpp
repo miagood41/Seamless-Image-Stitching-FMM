@@ -11,7 +11,7 @@
 #include <functional>
 
 #include "ImageAligner.h"
-#include "FeatureMap.h"
+#include "CostMap.h"
 using namespace cv;
 using std::vector;
 using std::string;
@@ -52,10 +52,7 @@ bool loadImages(string& file1, string& file2, Mat& img1, Mat& img2)
 Mat stitchPair(const Mat& img1, const Mat& img2) 
 {
 	Mat stitchedImg;
-	//	alignImages(img1, img2);
-
-	features::FeatureMaps costMap;
-	features::calculateFeatureMaps(alignImg.leftImage, alignImg.rightImage, alignImg.imageMask);
+	
 
 	return stitchedImg;
 }

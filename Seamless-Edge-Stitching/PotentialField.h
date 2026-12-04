@@ -14,7 +14,7 @@ using std::greater;
 class PotentialField
 {
 public:
-	PotentialField(Mat& costMap, Mat& imageMask);
+	PotentialField(const Mat& costMap, const Mat& imageMask);
 	Mat buildPotentialField(Point start);
 
 private:

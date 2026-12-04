@@ -256,3 +256,29 @@ With `split`, the `dtype` argument of `cv::add` handles it, as in the example ab
 - `transform` is faster and uses less memory, since it makes one pass and allocates no intermediate per-channel `Mat`s. It also handles weighted sums directly, for example `0.114, 0.587, 0.299` for a luminance-style mix.
 - `split` makes sense when the channels need different treatment before combining, such as thresholding one channel or blurring another, or when individual channels need inspecting.
 
+## Prompt 6
+
+What is the SSIM formula, and what are its components?
+
+### Prompt 6 Response
+
+**The SSIM formula.** The paper cites SSIM as reference 57, which is Wang et al. (2004). That paper defines SSIM between two windows x and y as:
+
+SSIM = ((2·μx·μy + C1)(2·σxy + C2)) / ((μx² + μy² + C1)(σx² + σy² + C2))
+
+- μ is each window's mean, σ² its variance, and σxy their covariance.
+- The constants are C1 = (0.01 · 255)² and C2 = (0.03 · 255)², the values Wang et al. give for 8-bit images.
+
+**Standard identities for variance and covariance.** These let every term be calculated from window averages:
+- variance: σx² = mean(x²) − mean(x)²
+- covariance: σxy = mean(x·y) − mean(x)·mean(y)
+
+**Components:**
+- **μ (mu)** is the mean: the average gray value of the pixels in the window.
+- **σ (sigma)** measures how much the values vary within the window.
+  - **σ²** is the variance: the average squared distance of each pixel from the mean. A flat window has a variance near 0, and a window with lots of contrast has a large one.
+  - **σxy** is the covariance between the two images' windows. It's positive when the two windows get brighter and darker in the same places, and negative when they do the opposite. This is what makes SSIM sensitive to structure.
+
+## Prompt 7
+
+### Prompt 7 Response

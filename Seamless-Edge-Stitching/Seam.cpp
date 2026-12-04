@@ -1,4 +1,6 @@
-#include "Seam.h"
+﻿#include "Seam.h"
+#include "CostMap.h"
+#include "PotentialField.h"
 
 Seam::Seam(const Mat& leftImage, const Mat& rightImage, const Mat& imageMask, Point start, Point end)
 	: leftImage(leftImage), rightImage(rightImage), imageMask(imageMask), seamStart(start), seamEnd(end)
@@ -7,11 +9,19 @@ Seam::Seam(const Mat& leftImage, const Mat& rightImage, const Mat& imageMask, Po
 
 void Seam::findSeam()
 {
+	findSeam(imageMask, seamStart, seamEnd);
 }
 
 vector<Point> Seam::findSeam(const Mat& imageMask, Point start, Point end)
 {
-	return vector<Point> { (0, 0) };
+	// Create cost map for the masked area
+	CostMap costMap(leftImage, rightImage, imageMask);
+	costMap.buildCostMap();
+
+	PotentialField field(costMap.getCostMap(), imageMask);
+	Mat arrival = field.buildPotentialField(start);
+
+	return extractSeam(arrival, start, end);
 }
 
 // Starting with a 8-connector greedy descent
@@ -24,20 +34,107 @@ vector<Point> Seam::extractSeam(const Mat& arrivalTime, Point start, Point end)
 	Point current = end; // start at end
 	path.push_back(current);
 
+	// Pixel neighbors
+	const Point offset[8] = {
+		Point(-1, -1),  Point(0, -1),  Point(1, -1),
+		Point(-1,  0),  /* origin */   Point(1,  0),
+		Point(-1,  1),  Point(0,  1),  Point(1,  1)
+	};
+
 	while (current != start)
 	{
 		Point next = current;
 		float lowest = arrivalTime.at<float>(current);
 
 		// Check 8 neightbors
+		for (int i = 0; i < 8; i++)
+		{
+			Point neighbor = current + offset[i];
+			if (!boundary.contains(neighbor)) 
+			{ 
+				continue; 
+			}
 
+			float time = arrivalTime.at<float>(neighbor);
+			if (time < lowest)
+			{
+				lowest = time;
+				next = neighbor;
+			}
+		}
 
+		// No neighbor is lower
+		if (next == current)
+		{ throw std::runtime_error("No lower neighbor found, unable to extract seam."); }
+
+		current = next;
+		path.push_back(current);
 	}
+
+	reverse(path.begin(), path.end());
+	return path;
 }
-	
+
+// Calculate SSIM
+//   SSIM = ((2·μx·μy + C1)(2·σxy + C2)) / ((μx² + μy² + C1)(σx² + σy² + C2))
+//   Mu: window mean, Sigma^2: variance, SigmaXY: covariance
+//   Constants: C1 = (0.01 * 255)^2  C2 = (0.03 * 255)^2
+//   variance: σx² = mean(x²) − mean(x)²
+//   covariance: σxy = mean(x·y) − mean(x)·mean(y)
+// Convert SSIM to SDSIM
 void Seam::evaluateSeam()
 {
+	Mat leftGray, rightGray;
+	cvtColor(leftImage, leftGray, COLOR_BGR2GRAY);
+	cvtColor(rightImage, rightGray, COLOR_BGR2GRAY);
+	leftGray.convertTo(leftGray, CV_32F);
+	rightGray.convertTo(rightGray, CV_32F);
 
+	// Pan uses a 35 x 35 window, Wang uses a 11 x 11 window for SSIM
+	Size window(35, 35);  
+
+	// Find the means
+	Mat leftMean, rightMean;
+	boxFilter(leftGray,  leftMean,  CV_32F, window);
+	boxFilter(rightGray, rightGray, CV_32F, window);
+
+	// Square each pixel, then average over the window: mean(x²), mean(y²), mean(x·y)
+	Mat leftSqrdMean, rightSqrdMean, productMean;
+	boxFilter(leftGray.mul(leftGray),   leftSqrdMean,  CV_32F, window);
+	boxFilter(rightGray.mul(rightGray), rightSqrdMean, CV_32F, window);
+	boxFilter(leftGray.mul(rightGray),   productMean,  CV_32F, window);
+
+	// Average over the window, then square: mean(x)², mean(y)², mean(x)·mean(y)
+	Mat leftMeanSqrd = leftMean.mul(leftMean);
+	Mat rightMeanSqrd = rightMean.mul(rightMean);
+	Mat meanProduct = leftMean.mul(rightMean);
+
+	// Find the variances & covariance
+	Mat leftVariance  = leftSqrdMean  - leftMeanSqrd;
+	Mat rightVariance = rightSqrdMean - rightMeanSqrd;
+	Mat covariance    = productMean   - meanProduct;
+
+	// SSIM constants
+	const float C1 = (0.01f * 255) * (0.01f * 255);
+	const float C2 = (0.03f * 255) * (0.03f * 255);
+
+	Mat meanTerm     = 2 * meanProduct + C1;
+	Mat varianceTerm = 2 * covariance  + C2;
+	Mat meanSqrdTerm = leftMeanSqrd + rightMeanSqrd + C1;
+	Mat varianceSum  = leftVariance + rightVariance + C2;
+
+	Mat numerator   = meanTerm.mul(varianceTerm);
+	Mat denominator = meanSqrdTerm.mul(varianceSum);
+
+	Mat mapSSIM;
+	divide(numerator, denominator, mapSSIM);
+
+	sdsim.clear();
+	for (int i = 0; i < seam.size(); i++)
+	{
+		float ssim = mapSSIM.at<float>(seam[i]);
+		sdsim.push_back((1.0f - ssim) / 2.0f);
+	}
 }
 	
 Point Seam::truncateSeam(int window)
@@ -52,31 +149,30 @@ Mat Seam::findRemainingImage(Point truncation)
 	return img;
 }
 
-vector<Point> Seam::optimizeSeam()
+void Seam::optimizeSeam(int window)
 {
-	return vector<Point> { (0, 0) };
 }
 
 vector<Point> Seam::getSeam() const
 {
-	return vector<Point> { (0, 0) };
+	return seam;
 }
 
 vector<float> Seam::getSDSIM() const
 {
-	return vector<float> { 0.0 };
+	return sdsim;
 }
 vector<float> Seam::getMAE() const
 {
-	return vector<float> { 0.0 };
+	return mae;
 }
 
 float Seam::getMeanSDSIM() const
 {
-	return 0.0;
+	return meanSDSIM;
 }
 
 float Seam::getMeanMAE() const
 {
-	return 0.0;
+	return meanMAE;
 }
