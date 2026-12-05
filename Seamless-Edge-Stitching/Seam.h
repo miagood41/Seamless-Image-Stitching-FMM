@@ -13,7 +13,7 @@ public:
 
 	void findSeam();
 	void evaluateSeam();
-	void optimizeSeam(int window);
+	void optimizeSeam(int range);
 
 	vector<Point> getSeam() const;
 	vector<float> getSDSIM() const;
@@ -38,10 +38,14 @@ private:
 	float meanSDSIM;
 	float meanMAE;
 
+	float calculateMean(const vector<float>& values) const;
+	vector<float> calculateSDSIM(const Mat& leftGray, const Mat& rightGray) const;
+	vector<float> calculateMAE(const Mat& leftGray, const Mat& rightGray) const;
+
 	vector<Point> findSeam(const Mat& imageMask, Point start, Point end);
 	vector<Point> extractSeam(const Mat& arrivalTime, Point start, Point end);
 	
-	Point truncateSeam(int window);
+	int truncateSeam(int range);
 	Mat findRemainingImage(Point truncation);
 };
 
