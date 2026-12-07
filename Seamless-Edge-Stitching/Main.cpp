@@ -47,6 +47,11 @@ bool loadImages(string& file1, string& file2, Mat& img1, Mat& img2)
 	return true;
 }
 
+Mat buildMask()
+{
+
+}
+
 // Contains method calls for the full sequence of events
 // Takes two images, returns one back
 Mat stitchPair(const Mat& img1, const Mat& img2) 

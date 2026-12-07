@@ -156,7 +156,6 @@ vector<float> Seam::calculateMAE(const Mat& leftGray, const Mat& rightGray) cons
 	return result;
 }
 
-
 // Convert SSIM to SDSIM
 void Seam::evaluateSeam()
 {
@@ -209,13 +208,25 @@ int Seam::truncateSeam(int range)
 // to the line created by seamStart, seamEnd. 
 Mat Seam::findRemainingImage(Point truncation)
 {
+	Point2f dir(seamEnd - seamStart);
 	Mat remainingImage = Mat::zeros(imageMask.size(), CV_8U);
 
-	vector<Point> keptSeam;
-	for (int i = 0; i < seam.size() && seam[i] != truncation; i++)
+	for (int y = 0; y < imageMask.rows; y++)
 	{
-		keptSeam.push_back(seam[i]);
+		for (int x = 0; x < imageMask.cols; x++)
+		{
+			// Ignore pixels outside the mask
+			if (imageMask.at<uchar>(y, x) == 0) { continue; }
+
+			// Positive dot product will be past the truncation point.
+			Point2f offset(x - truncation.x, y - truncation.y);
+			if (offset.dot(dir) >= 0)
+			{
+				remainingImage.at<uchar>(x, y) = 255;
+			}
+		}
 	}
+	return remainingImage;
 }
 
 void Seam::optimizeSeam(int range)
