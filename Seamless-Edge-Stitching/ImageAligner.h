@@ -10,9 +10,16 @@ public:
 	ImageAligner(const Mat& leftImage, const Mat& rightImage);
 	void alignImages();
 
+	Mat getLeftCanvas() const;
+	Mat getRightCanvas() const;
 	Mat getLeftOverlap() const;
 	Mat getRightOverlap() const;
+	Mat getLeftImageMask() const;
 	Mat getMask() const;
+
+	vector<Point2f> getLeftCorners() const;
+	vector<Point2f> getRightCorners() const;
+	vector<Point2f> getOverlapCorners() const;
 
 	Rect  getROI() const;
 	Point getSeamStart() const;
@@ -31,10 +38,11 @@ private:
 	// estimateHomography
 	Mat homography;
 
-	// warpImages
+	// warpImage
 	Mat leftCanvas;
 	Mat rightCanvas;
 	Mat translation;
+	Mat leftImageMask;
 	vector<Point2f> leftCorners;
 	vector<Point2f> rightCorners;
 
@@ -45,6 +53,7 @@ private:
 	Rect  ROI;
 	Point seamStart;
 	Point seamEnd;
+	vector<Point2f> overlapCorners;
 
 	void detectFeatures();
 	void estimateHomography();

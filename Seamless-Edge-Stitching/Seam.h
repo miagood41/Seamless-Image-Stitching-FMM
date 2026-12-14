@@ -2,6 +2,9 @@
 #include <opencv2/core.hpp>
 #include <opencv2/opencv.hpp>
 #include <algorithm>
+#include <limits>
+#include <cmath>
+#include <stdexcept>
 #include <vector>
 using namespace cv;
 using std::vector;
@@ -43,10 +46,14 @@ private:
 	vector<float> calculateMAE(const Mat& leftGray, const Mat& rightGray) const;
 
 	vector<Point> findSeam(const Mat& imageMask, Point start, Point end);
+	vector<Point> extractGreedySeam(const Mat& arrivalTime, Point start, Point end);
 	vector<Point> extractSeam(const Mat& arrivalTime, Point start, Point end);
+	void calculateGradients(const Mat& arrivalTime, Mat& gradX, Mat& gradY) const;
+	float calculateDifference(const Mat& arrivalTime, Point pixel, Point direction) const;
+	Point2f interpolateGradient(const Mat& gradX, const Mat& gradY, Point2f position) const;
+	Point findLowestNeighbor(const Mat& arrivalTime, Point pixel) const;
+	float interpolateTime(const Mat& arrivalTime, Point2f position) const;
 	
 	int truncateSeam(int range);
 	Mat findRemainingImage(Point truncation);
 };
-
-

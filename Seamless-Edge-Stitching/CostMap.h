@@ -10,11 +10,11 @@ public:
 	CostMap(const Mat& leftOverlap, const Mat& rightOverlap, const Mat& imageMask);
 	void buildCostMap();
 
-	Mat getCostMap();
-	Mat getColorMap();
-	Mat getEdgeMap();
-	Mat getTextureMap();
-	Mat getSaliencyMap();
+	Mat getCostMap() const;
+	Mat getColorMap() const;
+	Mat getEdgeMap() const;
+	Mat getTextureMap() const;
+	Mat getSaliencyMap() const;
 
 private:
 	// Inputs

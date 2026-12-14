@@ -1,38 +1,39 @@
 #include <opencv2/core.hpp>
 #include <opencv2/highgui.hpp>
-#include <opencv2/imgproc.hpp>
-#include <opencv2/xfeatures2d.hpp>
-#include <opencv2/opencv_modules.hpp>
 #include <iostream>
 #include <string>
 #include <vector>
-#include <limits>
-#include <queue>
-#include <functional>
-
+#include <stdexcept>
 #include "ImageAligner.h"
-#include "CostMap.h"
+#include "Seam.h"
+#include "Blend.h"
 using namespace cv;
 using std::vector;
 using std::string;
 
 const int SCALE = 4;
+const int RANGE = 15;
 
 namespace tests {
-	//void testAlign(const string& leftPath, const string& rightPath);
 	void testFeatures(const string& leftPath, const string& rightPath);
+	void testOverlay(const string& leftPath, const string& rightPath, int range);
+	void testStitch(const string& leftPath, const string& rightPath, int range);
+	void testResults(const vector<string>& pairNames, const vector<string>& leftPaths,
+				const vector<string>& rightPaths, int range, const string& csvPath);
 }
 
 /*
- * @brief Loads images from the working directory and converts them to grayscale
+ * @brief Loads two color images from the working directory
  *
+ * @param file1 The file name of the first image.
+ * @param file2 The file name of the second image.
  * @param img1  The first image.
  * @param img2  The second image.
  * @return      True if both images are loaded, false otherwise.
  * @pre         Both images exist in the working directory.
- * @post        If true, img1 and img2 hold grayscale images.
+ * @post        If true, img1 and img2 hold color images.
  */
-bool loadImages(string& file1, string& file2, Mat& img1, Mat& img2)
+bool loadImages(const string& file1, const string& file2, Mat& img1, Mat& img2)
 {
 	img1 = imread(file1, IMREAD_COLOR);
 	img2 = imread(file2, IMREAD_COLOR);
@@ -47,45 +48,96 @@ bool loadImages(string& file1, string& file2, Mat& img1, Mat& img2)
 	return true;
 }
 
-Mat buildMask()
-{
-
-}
-
 // Contains method calls for the full sequence of events
 // Takes two images, returns one back
 Mat stitchPair(const Mat& img1, const Mat& img2) 
 {
-	Mat stitchedImg;
-	
+	ImageAligner aligner(img1, img2);
+	aligner.alignImages();
 
-	return stitchedImg;
+	Seam seamline( aligner.getLeftOverlap(), aligner.getRightOverlap(), aligner.getMask(),
+		aligner.getSeamStart(), aligner.getSeamEnd() );
+	
+	seamline.findSeam();
+	seamline.evaluateSeam();
+	seamline.optimizeSeam(RANGE);
+
+	Blend blend(aligner.getLeftCanvas(), aligner.getRightCanvas(), aligner.getLeftImageMask(),
+		aligner.getMask(), aligner.getROI(), aligner.getLeftCorners(), aligner.getRightCorners(), 
+		aligner.getOverlapCorners(), seamline.getSeam());
+
+	blend.blendImages();
+
+	return blend.getBlendedImage();
 }
 
-void outputStitched(Mat& img)
+void outputStitched(const Mat& img)
 {
-	//imwrite("output.jpg", img);
+	imwrite("OutputImages/output.jpg", img);
+	imshow("Output", img);
+	waitKey(0);
 }
 
 int main() 
 {
 	// Load two images, assumed to be overlapping with large parallax
-	string filepath1 = "039.jpg";
-	string filepath2 = "040.jpg";
+	string filepath1 = "InputImages/029.jpg";
+	string filepath2 = "InputImages/030.jpg";
 	Mat img1, img2, output;
 	if (!loadImages(filepath1, filepath2, img1, img2))
 	{
 		return -1;
 	}
 
-	output = stitchPair(img1, img2);
-	
-	// Test Alignment step
-	//tests::testAlign(filepath1, filepath2);
+	try
+	{
+		output = stitchPair(img1, img2);
+	}
+	catch (const std::runtime_error& e)
+	{
+		std::cout << "Stopped: " << e.what() << std::endl;
+		return -1;
+	}
+	catch (const cv::Exception& e)
+	{
+		std::cout << "OpenCV error: " << e.what() << std::endl;
+		return -1;
+	}
 
-	// Test X Feature Map
-	tests::testFeatures(filepath1, filepath2);
+	if (!output.empty())
+	{
+		outputStitched(output);
+	}
+	
+	//tests::testFeatures(filepath1, filepath2);
+	tests::testStitch(filepath1, filepath2, RANGE);
+	//tests::testOverlay(filepath1, filepath2, RANGE);
+
+	vector<string> pairNames = { "a", "b", "c", "d", "e", "f", "g", "h", "i" };
+	vector<string> leftPaths = { 
+		"InputImages/067.jpg", 
+		"InputImages/023.jpg", 
+		"InputImages/013.jpg", 
+		"InputImages/029.jpg", 
+		"InputImages/055.jpg",	  
+		"InputImages/059.jpg", 
+		"InputImages/039.jpg", 
+		"InputImages/002.png", 
+		"InputImages/020.png" 
+	};
+
+	vector<string> rightPaths = { 
+		"InputImages/068.jpg",
+		"InputImages/024.jpg",
+		"InputImages/014.jpg",
+		"InputImages/030.jpg",
+		"InputImages/056.jpg",
+		"InputImages/060.jpg",
+		"InputImages/040.jpg",
+		"InputImages/003.png", 
+		"InputImages/021.png" 
+	};
+	//tests::testResults(pairNames, leftPaths, rightPaths, RANGE, "OutputImages/results-noCC.csv");
 
 	return 0;
 }
-

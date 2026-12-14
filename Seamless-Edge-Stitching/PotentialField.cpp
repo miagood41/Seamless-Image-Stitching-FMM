@@ -1,5 +1,6 @@
-#include "Seam.h"
 #include "PotentialField.h"
+#include <algorithm>
+#include <cmath>
 
 PotentialField::PotentialField(const Mat& costMap, const Mat& imageMask)
 	: costMap(costMap)
@@ -61,7 +62,6 @@ Mat PotentialField::buildPotentialField(Point seamStart)
 				statusMap.at<uchar>(neighbor) = Narrow;
 				narrowBand.push({ newTime, neighbor });
 			}
-
 		}
 	}
 	return arrivalTime;
@@ -95,17 +95,16 @@ float PotentialField::calculateArrivalTime(Point pixel) const
 	float up    = getKnownTime(pixel + Point(0, -1));
 	float down  = getKnownTime(pixel + Point(0, 1));
 
-	float T1 = min(left, right);
-	float T2 = min(up, down);
+	float T1 = std::min(left, right);
+	float T2 = std::min(up, down);
 
 	float cost = costMap.at<float>(pixel); // 1 / V
-	float diff = abs(T1 - T2);
+	float diff = std::abs(T1 - T2);
 
 	if (cost > diff)
 	{
-		return (T1 + T2 + sqrt(2 * cost * cost - diff * diff)) / 2;
+		return (T1 + T2 + std::sqrt(2 * cost * cost - diff * diff)) / 2;
 	}
 	
-	return cost + min(T1, T2);
-	
+	return cost + std::min(T1, T2);
 }

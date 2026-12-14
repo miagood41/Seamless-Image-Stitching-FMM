@@ -2,7 +2,6 @@
 #include <opencv2/imgproc.hpp>
 #include <opencv2/calib3d.hpp>
 #include <opencv2/features2d.hpp>
-#include <iostream>
 #include <stdexcept>
 #include <string>
 
@@ -19,8 +18,10 @@ void ImageAligner::detectFeatures()
 	Ptr<Feature2D> detector = SIFT::create();
 	detector->detectAndCompute(leftImage, noArray(), keypoints1, descriptor1);
 	detector->detectAndCompute(rightImage, noArray(), keypoints2, descriptor2);
-		
+
+	// Brute force matching with cross-check
 	Ptr<BFMatcher> matcher = BFMatcher::create(detector->defaultNorm(), true);
+	matches.clear();
 	matcher->match(descriptor1, descriptor2, matches);
 }
 
@@ -78,6 +79,10 @@ void ImageAligner::warpImage()
 	warpPerspective(leftImage, leftCanvas, translation * homography, canvasSize);
 	warpPerspective(rightImage, rightCanvas, translation, canvasSize);
 
+	Mat whiteImage(leftImage.size(), CV_8U, Scalar(255));
+	warpPerspective(whiteImage, leftImageMask, translation * homography, canvasSize);
+	leftImageMask = (leftImageMask == 255);
+
 	// Update warped and right image's corners
 	perspectiveTransform(leftCorners, leftCorners, translation);
 	perspectiveTransform(rightCorners, rightCorners, translation);
@@ -111,20 +116,19 @@ vector<Point2f> ImageAligner::findCrossPoints(vector<Point2f> overlap)
 	return crossPoints;
 }
 
-// overlapVertices are the corners of the overlap shape as decimals
+// overlapCorners are the corners of the overlap shape as decimals
 // pixelVertices are the corners of the overlap shape as pixels
 void ImageAligner::findOverlap()
 {
 	// Finds the shape created by the two overlapping sets of corner points
-	vector<Point2f> overlapVertices;
 	if (isContourConvex(leftCorners) && isContourConvex(rightCorners))
 	{
-		float overlapArea = intersectConvexConvex(leftCorners, rightCorners, overlapVertices);
+		float overlapArea = intersectConvexConvex(leftCorners, rightCorners, overlapCorners);
 		if (overlapArea <= 0)
 		{
 			throw std::runtime_error("Images do not overlap.");
 		}
-		//std::cout << "Overlap coordinates: " << Mat(overlapVertices) << std::endl;
+		//std::cout << "Overlap coordinates: " << Mat(overlapCorners) << std::endl;
 	} 
 	else
 	{
@@ -134,15 +138,15 @@ void ImageAligner::findOverlap()
 	// The overlap points are pixels, which require integer values so
 	// round to the nearest integer.
 	vector<Point> pixelVertices;
-	for (int i = 0; i < overlapVertices.size(); i++)
+	for (int i = 0; i < overlapCorners.size(); i++)
 	{
-		int x = cvRound(overlapVertices[i].x);
-		int y = cvRound(overlapVertices[i].y);
+		int x = cvRound(overlapCorners[i].x);
+		int y = cvRound(overlapCorners[i].y);
 		pixelVertices.push_back(Point(x, y));
 	}
 
 	vector<Point2f> crossPoints;
-	crossPoints = findCrossPoints(overlapVertices);
+	crossPoints = findCrossPoints(overlapCorners);
 	if (crossPoints.size() != 2)
 	{
 		throw std::runtime_error("Exactly 2 cross points are allowed, " + std::to_string(crossPoints.size()) + " were found.");
@@ -151,6 +155,7 @@ void ImageAligner::findOverlap()
 	// Draws a white shape where the boundaries overlap, on a new canvas sized Mat 
 	Mat regionMask = Mat::zeros(leftCanvas.size(), CV_8UC1);
 	fillConvexPoly(regionMask, pixelVertices, Scalar(255));
+	ROI = boundingRect(regionMask);
 
 	// Copy the overlap region of each image to a new canvas size Mat
 	Mat leftImageCrop, rightImageCrop;
@@ -158,7 +163,6 @@ void ImageAligner::findOverlap()
 	rightCanvas.copyTo(rightImageCrop, regionMask);
 
 	// Crop to just the region of interest
-	ROI = boundingRect(regionMask);
 	leftImageCrop  = leftImageCrop(ROI).clone();
 	rightImageCrop = rightImageCrop(ROI).clone();
 	regionMask = regionMask(ROI).clone();
@@ -181,6 +185,21 @@ void ImageAligner::alignImages()
 	findOverlap();
 }
 
+Mat ImageAligner::getLeftCanvas() const
+{
+	return leftCanvas;
+}
+
+Mat ImageAligner::getRightCanvas() const
+{
+	return rightCanvas;
+}
+
+Mat ImageAligner::getLeftImageMask() const
+{
+	return leftImageMask;
+}
+
 Mat ImageAligner::getLeftOverlap() const
 {
 	return leftOverlap;
@@ -194,6 +213,21 @@ Mat ImageAligner::getRightOverlap() const
 Mat ImageAligner::getMask() const
 {
 	return imageMask;
+}
+
+vector<Point2f> ImageAligner::getLeftCorners() const
+{
+	return leftCorners;
+}
+
+vector<Point2f> ImageAligner::getRightCorners() const
+{
+	return rightCorners;
+}
+
+vector<Point2f> ImageAligner::getOverlapCorners() const
+{
+	return overlapCorners;
 }
 
 Rect ImageAligner::getROI() const

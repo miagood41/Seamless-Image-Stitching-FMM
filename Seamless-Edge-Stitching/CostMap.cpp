@@ -1,13 +1,7 @@
 #include "CostMap.h"
 #include <opencv2/imgproc.hpp>
-#include <opencv2/calib3d.hpp>
-#include <opencv2/highgui.hpp>
-#include <opencv2/features2d.hpp>
 #include <opencv2/saliency.hpp>
 #include <opencv2/photo.hpp>
-#include <iostream>
-#include <stdexcept>
-#include <string>
 
 CostMap::CostMap(const Mat& leftOverlap, const Mat& rightOverlap, const Mat& imageMask)
 	: leftOverlap(leftOverlap), rightOverlap(rightOverlap), imageMask(imageMask)
@@ -181,6 +175,8 @@ void CostMap::calculateSaliencyMap()
 // t is the greyscale threshold to be found
 void CostMap::calculateWeights()
 {
+	weights.clear();
+
 	// Create 4 histograms, one for each feature map
 	// and combine them into a single histogram
 	int histSize = 256;
@@ -248,27 +244,27 @@ void CostMap::buildCostMap()
 	max(costMap, 0.001, costMap);
 }
 
-Mat CostMap::getCostMap()
+Mat CostMap::getCostMap() const
 {
 	return costMap;
 }
 
-Mat CostMap::getColorMap()
+Mat CostMap::getColorMap() const
 {
 	return colorMap;
 }
 
-Mat CostMap::getEdgeMap()
+Mat CostMap::getEdgeMap() const
 {
 	return edgeMap;
 }
 
-Mat CostMap::getTextureMap()
+Mat CostMap::getTextureMap() const
 {
 	return textureMap;
 }
 
-Mat CostMap::getSaliencyMap()
+Mat CostMap::getSaliencyMap() const
 {
 	return saliencyMap;
 }

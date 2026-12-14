@@ -4,7 +4,6 @@
 using std::max;
 using std::min;
 
-
 Seam::Seam(const Mat& leftImage, const Mat& rightImage, const Mat& imageMask, Point start, Point end)
 	: leftImage(leftImage), rightImage(rightImage), imageMask(imageMask), seamStart(start), seamEnd(end)
 {
@@ -12,7 +11,7 @@ Seam::Seam(const Mat& leftImage, const Mat& rightImage, const Mat& imageMask, Po
 
 void Seam::findSeam()
 {
-	findSeam(imageMask, seamStart, seamEnd);
+	seam = findSeam(imageMask, seamStart, seamEnd);
 }
 
 vector<Point> Seam::findSeam(const Mat& imageMask, Point start, Point end)
@@ -27,9 +26,35 @@ vector<Point> Seam::findSeam(const Mat& imageMask, Point start, Point end)
 	return extractSeam(arrival, start, end);
 }
 
+// Bilinear interpolation of the arrival time at a sub-pixel position.
+// Returns infinity if any surrounding pixel is outside the overlap.
+float Seam::interpolateTime(const Mat& arrivalTime, Point2f position) const
+{
+	int x0 = min(max((int)std::floor(position.x), 0), arrivalTime.cols - 1);
+	int y0 = min(max((int)std::floor(position.y), 0), arrivalTime.rows - 1);
+	int x1 = min(x0 + 1, arrivalTime.cols - 1);
+	int y1 = min(y0 + 1, arrivalTime.rows - 1);
+
+	float t00 = arrivalTime.at<float>(y0, x0);
+	float t10 = arrivalTime.at<float>(y0, x1);
+	float t01 = arrivalTime.at<float>(y1, x0);
+	float t11 = arrivalTime.at<float>(y1, x1);
+
+	if (std::isinf(t00) || std::isinf(t10) || std::isinf(t01) || std::isinf(t11))
+	{
+		return std::numeric_limits<float>::infinity();
+	}
+
+	float dx = min(max(position.x - x0, 0.0f), 1.0f);
+	float dy = min(max(position.y - y0, 0.0f), 1.0f);
+
+	return (1 - dx) * (1 - dy) * t00 + dx * (1 - dy) * t10
+		+ (1 - dx) * dy * t01 + dx * dy * t11;
+}
+
 // Starting with a 8-connector greedy descent
 // Future: sub-pixel gradient descent
-vector<Point> Seam::extractSeam(const Mat& arrivalTime, Point start, Point end)
+vector<Point> Seam::extractGreedySeam(const Mat& arrivalTime, Point start, Point end)
 {
 	Rect boundary(0, 0, arrivalTime.cols, arrivalTime.rows);
 
@@ -76,6 +101,172 @@ vector<Point> Seam::extractSeam(const Mat& arrivalTime, Point start, Point end)
 
 	reverse(path.begin(), path.end());
 	return path;
+}
+
+// Subpixel gradient descent
+vector<Point> Seam::extractSeam(const Mat& arrivalTime, Point start, Point end)
+{
+	const float STEP = 0.5f;
+	const int MAX_STEPS = 10 * (arrivalTime.rows + arrivalTime.cols);
+	Rect boundary(0, 0, arrivalTime.cols, arrivalTime.rows);
+
+	Mat gradX, gradY;
+	calculateGradients(arrivalTime, gradX, gradY);
+
+	vector<Point> path;
+	Point2f target(start);
+	Point2f position(end);
+	path.push_back(end);
+
+	for (int i = 0; i < MAX_STEPS; i++)
+	{
+		// Stop when the path is one pixel or less from the start
+		if (norm(position - target) <= 1.0) { break; }
+
+		Point2f gradient = interpolateGradient(gradX, gradY, position);
+		float length = (float)norm(gradient);
+		Point pixel(cvRound(position.x), cvRound(position.y));
+
+		bool stepCompleted = false;
+		if (length > 1e-6f)
+		{
+			Point2f next = position - gradient * (STEP / length);
+			Point nextPixel(cvRound(next.x), cvRound(next.y));
+
+			if (boundary.contains(nextPixel) && !std::isinf(arrivalTime.at<float>(nextPixel)))
+			{
+				float currentTime = interpolateTime(arrivalTime, position);
+				float nextTime = interpolateTime(arrivalTime, next);
+				if (nextTime < currentTime)
+				{
+					position = next;
+					stepCompleted = true;
+				}
+			}
+		}
+
+		if (!stepCompleted)
+		{
+			Point next = findLowestNeighbor(arrivalTime, pixel);
+			if (next == pixel)
+			{ throw std::runtime_error("No lower neighbor found, unable to extract seam."); }
+
+			position = Point2f(next);
+		}
+
+		Point current(cvRound(position.x), cvRound(position.y));
+		if (current != path.back())
+		{
+			path.push_back(current);
+		}
+	}
+
+	if (norm(position - target) > 1.0)
+	{ throw std::runtime_error("Seam did not reach the start"); }
+
+	if (path.back() != start)
+	{
+		path.push_back(start);
+	}
+
+	reverse(path.begin(), path.end());
+	return path;
+}
+
+void Seam::calculateGradients(const Mat& arrivalTime, Mat& gradX, Mat& gradY) const
+{
+	gradX = Mat::zeros(arrivalTime.size(), CV_32F);
+	gradY = Mat::zeros(arrivalTime.size(), CV_32F);
+
+	for (int y = 0; y < arrivalTime.rows; y++)
+	{
+		for (int x = 0; x < arrivalTime.cols; x++)
+		{
+			if (std::isinf(arrivalTime.at<float>(y, x))) { continue; }
+
+			Point pixel(x, y);
+			gradX.at<float>(y, x) = calculateDifference(arrivalTime, pixel, Point(1, 0));
+			gradY.at<float>(y, x) = calculateDifference(arrivalTime, pixel, Point(0, 1));
+		}
+	}
+}
+
+float Seam::calculateDifference(const Mat& arrivalTime, Point pixel, Point direction) const
+{
+	Rect boundary(0, 0, arrivalTime.cols, arrivalTime.rows);
+	Point before = pixel - direction;
+	Point after  = pixel + direction;
+	float center = arrivalTime.at<float>(pixel);
+
+	bool hasBefore = boundary.contains(before) && !std::isinf(arrivalTime.at<float>(before));
+	bool hasAfter  = boundary.contains(after)  && !std::isinf(arrivalTime.at<float>(after));
+
+	if (hasBefore && hasAfter)
+	{
+		return (arrivalTime.at<float>(after) - arrivalTime.at<float>(before)) / 2.0f;
+	}
+
+	if (hasAfter)
+	{
+		return arrivalTime.at<float>(after) - center;
+	}
+
+	if (hasBefore)
+	{
+		return center - arrivalTime.at<float>(before);
+	}
+
+	return 0.0f;
+}
+
+Point2f Seam::interpolateGradient(const Mat& gradX, const Mat& gradY, Point2f position) const
+{
+	int x0 = min(max((int)std::floor(position.x), 0), gradX.cols - 1);
+	int y0 = min(max((int)std::floor(position.y), 0), gradX.rows - 1);
+	int x1 = min(x0 + 1, gradX.cols - 1);
+	int y1 = min(y0 + 1, gradX.rows - 1);
+
+	float dx = min(max(position.x - x0, 0.0f), 1.0f);
+	float dy = min(max(position.y - y0, 0.0f), 1.0f);
+
+	float w00 = (1 - dx) * (1 - dy);
+	float w10 = dx * (1 - dy);
+	float w01 = (1 - dx) * dy;
+	float w11 = dx * dy;
+
+	float gx = w00 * gradX.at<float>(y0, x0) + w10 * gradX.at<float>(y0, x1)
+		+ w01 * gradX.at<float>(y1, x0) + w11 * gradX.at<float>(y1, x1);
+	float gy = w00 * gradY.at<float>(y0, x0) + w10 * gradY.at<float>(y0, x1)
+		+ w01 * gradY.at<float>(y1, x0) + w11 * gradY.at<float>(y1, x1);
+
+	return Point2f(gx, gy);
+}
+
+Point Seam::findLowestNeighbor(const Mat& arrivalTime, Point pixel) const
+{
+	Rect boundary(0, 0, arrivalTime.cols, arrivalTime.rows);
+	const Point offset[8] = {
+		Point(-1, -1),  Point(0, -1),  Point(1, -1),
+		Point(-1,  0),  /* origin */   Point(1,  0),
+		Point(-1,  1),  Point(0,  1),  Point(1,  1)
+	};
+
+	Point next = pixel;
+	float lowest = arrivalTime.at<float>(pixel);
+
+	for (int i = 0; i < 8; i++)
+	{
+		Point neighbor = pixel + offset[i];
+		if (!boundary.contains(neighbor)) { continue; }
+
+		float time = arrivalTime.at<float>(neighbor);
+		if (time < lowest)
+		{
+			lowest = time;
+			next = neighbor;
+		}
+	}
+	return next;
 }
 
 float Seam::calculateMean(const vector<float>& values) const
@@ -186,7 +377,7 @@ int Seam::truncateSeam(int range)
 		int last = min(size, index + range / 2);
 
 		float total = 0.0f;
-		for (int i = first; i < last; i++)
+		for (int i = first; i <= last; i++)
 		{
 			total += sdsim[i] * mae[i];
 		}
@@ -222,7 +413,7 @@ Mat Seam::findRemainingImage(Point truncation)
 			Point2f offset(x - truncation.x, y - truncation.y);
 			if (offset.dot(dir) >= 0)
 			{
-				remainingImage.at<uchar>(x, y) = 255;
+				remainingImage.at<uchar>(y, x) = 255;
 			}
 		}
 	}
