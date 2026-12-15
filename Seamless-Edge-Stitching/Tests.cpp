@@ -6,13 +6,13 @@
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
 #include <opencv2/highgui.hpp>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 #include <string>
 #include <vector>
-#include <chrono>
-#include <filesystem>
-#include <fstream>
 using std::cout;
 using std::endl;
 using std::string;
@@ -40,213 +40,6 @@ namespace tests
 		cout << "Mean MAE:    " << seam.getMeanMAE() << endl;
 	}
 
-	// Builds the color map, then shows and saves it
-	void testColorMap(CostMap& costMap)
-	{
-		Mat colorMap = costMap.getColorMap();
-		imwrite("OutputImages/color_map.png", colorMap);
-		imshow("Color map", colorMap);
-	}
-
-	// Builds the edge map, then shows and saves it
-	void testEdgeMap(CostMap& costMap)
-	{
-		Mat edgeMap = costMap.getEdgeMap();
-		imwrite("OutputImages/edge_map.png", edgeMap);
-		imshow("Edge map", edgeMap);
-	}
-
-	// Builds the texture map, then shows and saves it
-	void testTextureMap(CostMap& costMap)
-	{
-		Mat textureMap = costMap.getTextureMap();
-		imwrite("OutputImages/texture_map.png", textureMap);
-		imshow("Texture map", textureMap);
-	}
-
-	// Builds the saliency map, then shows and saves it
-	void testSaliencyMap(CostMap& costMap)
-	{
-		Mat saliencyMap = costMap.getSaliencyMap();
-		imwrite("OutputImages/saliency_map.png", saliencyMap);
-		imshow("Saliency map", saliencyMap);
-	}
-
-	// Prints the threshold and weights, then shows and saves the cost map
-	void testCostMap(CostMap& costMap, const Mat& imageMask)
-	{
-		Mat costView;
-		normalize(costMap.getCostMap(), costView, 0, 255, NORM_MINMAX, CV_8U, imageMask);
-		imwrite("OutputImages/cost_map.png", costView);
-		imshow("Cost map", costView);
-		waitKey(0);
-	}
-
-	// Builds the potential field from the seam start, then shows and saves it
-	void testPotentialField(CostMap& costMap, const Mat& imageMask, Point start)
-	{
-		PotentialField field(costMap.getCostMap(), imageMask);
-		Mat arrivalTime = field.buildPotentialField(start);
-
-		// Blocked pixels are infinite, so set them to 0 before scaling
-		Mat arrivalView = arrivalTime.clone();
-		arrivalView.setTo(0, imageMask == 0);
-		normalize(arrivalView, arrivalView, 0, 255, NORM_MINMAX, CV_8U, imageMask);
-
-		Mat colorView;
-		applyColorMap(arrivalView, colorView, COLORMAP_JET);
-		colorView.setTo(Scalar(0, 0, 0), imageMask == 0);
-		circle(colorView, start, 6, Scalar(255, 255, 255), 2);
-
-		imwrite("OutputImages/potential_field.png", colorView);
-		imshow("Potential field", colorView);
-		waitKey(0);
-	}
-
-	// Finds and evaluates the seam, then optimizes it.
-	// The first seam is drawn in red and the optimized seam in green.
-	void testSeam(Seam& seam, const Mat& leftOverlap, int range)
-	{
-		seam.findSeam();
-		seam.evaluateSeam();
-		cout << "First seam" << endl;
-		printSeam(seam);
-		vector<Point> firstSeam = seam.getSeam();
-
-		seam.optimizeSeam(range);
-		cout << "Optimized seam" << endl;
-		printSeam(seam);
-		vector<Point> optimizedSeam = seam.getSeam();
-
-		Mat view = drawSeam(leftOverlap, firstSeam, Scalar(0, 0, 255));
-		view = drawSeam(view, optimizedSeam, Scalar(0, 255, 0));
-		imwrite("OutputImages/seam.png", view);
-		imshow("Seam", view);
-		waitKey(0);
-	}
-
-	// Blends the images, then shows and saves the blend mask and result
-	void testBlend(Blend& blend)
-	{
-		blend.blendImages();
-
-		imwrite("OutputImages/blend_mask.png", blend.getBlendMask());
-		imshow("Blend mask", blend.getBlendMask());
-
-		imwrite("OutputImages/blended_image.png", blend.getBlendedImage());
-		namedWindow("Blended image", WINDOW_NORMAL);
-		imshow("Blended image", blend.getBlendedImage());
-	}
-
-	void testFeatures(const string& leftPath, const string& rightPath)
-	{
-		Mat leftImage = imread(leftPath);
-		Mat rightImage = imread(rightPath);
-		if (leftImage.empty() || rightImage.empty())
-		{
-			cout << "Could not load images." << endl;
-			return;
-		}
-
-		try
-		{
-			ImageAligner aligner(leftImage, rightImage);
-			aligner.alignImages();
-
-			imwrite("OutputImages/left_overlap.png", aligner.getLeftOverlap());
-			imwrite("OutputImages/right_overlap.png", aligner.getRightOverlap());
-			imshow("Left overlap", aligner.getLeftOverlap());
-			imshow("Right overlap", aligner.getRightOverlap());
-
-			CostMap costMap(aligner.getLeftOverlap(), aligner.getRightOverlap(), aligner.getMask());
-			costMap.buildCostMap();
-
-			testColorMap(costMap);
-			testEdgeMap(costMap);
-			testTextureMap(costMap);
-			testSaliencyMap(costMap);
-			testCostMap(costMap, aligner.getMask());
-			testPotentialField(costMap, aligner.getMask(), aligner.getSeamStart());
-			waitKey(0);
-		}
-		catch (const runtime_error& e)
-		{
-			cout << "Stopped: " << e.what() << endl;
-		}
-	}
-
-	// Shows both overlaps at half strength, with the seam drawn on top.
-	// Misaligned areas appear doubled.
-	void testOverlay(const string& leftPath, const string& rightPath, int range)
-	{
-		Mat leftImage = imread(leftPath);
-		Mat rightImage = imread(rightPath);
-		if (leftImage.empty() || rightImage.empty())
-		{
-			cout << "Could not load images." << endl;
-			return;
-		}
-
-		try
-		{
-			ImageAligner aligner(leftImage, rightImage);
-			aligner.alignImages();
-
-			Mat overlay;
-			addWeighted(aligner.getLeftOverlap(), 0.5, aligner.getRightOverlap(), 0.5, 0, overlay);
-
-			Seam seam(aligner.getLeftOverlap(), aligner.getRightOverlap(), aligner.getMask(),
-				aligner.getSeamStart(), aligner.getSeamEnd());
-			seam.findSeam();
-			seam.evaluateSeam();
-			seam.optimizeSeam(range);
-
-			Mat view = drawSeam(overlay, seam.getSeam(), Scalar(0, 0, 255));
-			circle(view, aligner.getSeamStart(), 6, Scalar(0, 255, 255), 2);
-			circle(view, aligner.getSeamEnd(), 6, Scalar(0, 255, 255), 2);
-			imwrite("OutputImages/overlay.png", view);
-			namedWindow("Overlay", WINDOW_NORMAL);
-			imshow("Overlay", view);
-			waitKey(0);
-		}
-		catch (const runtime_error& e)
-		{
-			cout << "Stopped: " << e.what() << endl;
-		}
-	}
-	
-	// Runs the seam and blend steps on aligned images
-	void testStitch(const string& leftPath, const string& rightPath, int range)
-	{
-		Mat leftImage = imread(leftPath);
-		Mat rightImage = imread(rightPath);
-		if (leftImage.empty() || rightImage.empty())
-		{
-			cout << "Could not load images." << endl;
-			return;
-		}
-
-		try
-		{
-			ImageAligner aligner(leftImage, rightImage);
-			aligner.alignImages();
-
-			Seam seam(aligner.getLeftOverlap(), aligner.getRightOverlap(), aligner.getMask(),
-				aligner.getSeamStart(), aligner.getSeamEnd());
-			testSeam(seam, aligner.getLeftOverlap(), range);
-
-			Blend blend(aligner.getLeftCanvas(), aligner.getRightCanvas(), aligner.getLeftImageMask(),
-				aligner.getMask(), aligner.getROI(), aligner.getLeftCorners(), aligner.getRightCorners(),
-				aligner.getOverlapCorners(), seam.getSeam());
-			testBlend(blend);
-			waitKey(0);
-		}
-		catch (const runtime_error& e)
-		{
-			cout << "Stopped: " << e.what() << endl;
-		}
-	}
-
 	// Seconds passed since the given start time
 	double secondsSince(std::chrono::steady_clock::time_point start)
 	{
@@ -264,8 +57,234 @@ namespace tests
 		return text;
 	}
 
+	// Shows and saves the color map
+	void testColorMap(CostMap& costMap, const string& outputFolder)
+	{
+		Mat colorMap = costMap.getColorMap();
+		imwrite(outputFolder + "color_map.png", colorMap);
+		imshow("Color map", colorMap);
+	}
+
+	// Shows and saves the edge map
+	void testEdgeMap(CostMap& costMap, const string& outputFolder)
+	{
+		Mat edgeMap = costMap.getEdgeMap();
+		imwrite(outputFolder + "edge_map.png", edgeMap);
+		imshow("Edge map", edgeMap);
+	}
+
+	// Shows and saves the texture map
+	void testTextureMap(CostMap& costMap, const string& outputFolder)
+	{
+		Mat textureMap = costMap.getTextureMap();
+		imwrite(outputFolder + "texture_map.png", textureMap);
+		imshow("Texture map", textureMap);
+	}
+
+	// Shows and saves the saliency map
+	void testSaliencyMap(CostMap& costMap, const string& outputFolder)
+	{
+		Mat saliencyMap = costMap.getSaliencyMap();
+		imwrite(outputFolder + "saliency_map.png", saliencyMap);
+		imshow("Saliency map", saliencyMap);
+	}
+
+	// Shows and saves the cost map, scaled to 0 to 255 inside the overlap
+	void testCostMap(CostMap& costMap, const Mat& imageMask, const string& outputFolder)
+	{
+		Mat costView;
+		normalize(costMap.getCostMap(), costView, 0, 255, NORM_MINMAX, CV_8U, imageMask);
+		imwrite(outputFolder + "cost_map.png", costView);
+		imshow("Cost map", costView);
+	}
+
+	// Builds the potential field from the seam start, then shows and saves it
+	void testPotentialField(CostMap& costMap, const Mat& imageMask, Point start, const string& outputFolder)
+	{
+		PotentialField field(costMap.getCostMap(), imageMask);
+		Mat arrivalTime = field.buildPotentialField(start);
+
+		// Blocked pixels are infinite, so set them to 0 before scaling
+		Mat arrivalView = arrivalTime.clone();
+		arrivalView.setTo(0, imageMask == 0);
+		normalize(arrivalView, arrivalView, 0, 255, NORM_MINMAX, CV_8U, imageMask);
+
+		Mat colorView;
+		applyColorMap(arrivalView, colorView, COLORMAP_JET);
+		colorView.setTo(Scalar(0, 0, 0), imageMask == 0);
+		circle(colorView, start, 6, Scalar(255, 255, 255), 2);
+
+		imwrite(outputFolder + "potential_field.png", colorView);
+		imshow("Potential field", colorView);
+	}
+
+	// Finds and evaluates the seam, then optimizes it.
+	// The first seam is drawn in red and the optimized seam in green.
+	void testSeam(Seam& seam, const Mat& leftOverlap, int range, const string& outputFolder)
+	{
+		seam.findSeam();
+		seam.evaluateSeam();
+		cout << "First seam" << endl;
+		printSeam(seam);
+		vector<Point> firstSeam = seam.getSeam();
+
+		seam.optimizeSeam(range);
+		cout << "Optimized seam" << endl;
+		printSeam(seam);
+		vector<Point> optimizedSeam = seam.getSeam();
+
+		Mat view = drawSeam(leftOverlap, firstSeam, Scalar(0, 0, 255));
+		view = drawSeam(view, optimizedSeam, Scalar(255, 255, 0));
+		imwrite(outputFolder + "seam.png", view);
+		imshow("Seam", view);
+	}
+
+	// Blends the images, then shows and saves the blend mask and result
+	void testBlend(Blend& blend, const string& outputFolder)
+	{
+		blend.blendImages();
+
+		imwrite(outputFolder + "blend_mask.png", blend.getBlendMask());
+		//imshow("Blend mask", blend.getBlendMask());
+
+		imwrite(outputFolder + "blended_image.png", blend.getBlendedImage());
+		//namedWindow("Blended image", WINDOW_NORMAL);
+		imshow("Blended image", blend.getBlendedImage());
+	}
+
+	// Saves the overlaps, all four feature maps, the cost map and the potential field
+	void testFeatures(const string& leftPath, const string& rightPath, const string& outputFolder)
+	{
+		Mat leftImage = imread(leftPath);
+		Mat rightImage = imread(rightPath);
+		if (leftImage.empty() || rightImage.empty())
+		{
+			cout << "Could not load images." << endl;
+			return;
+		}
+
+		try
+		{
+			std::filesystem::create_directories(outputFolder);
+
+			ImageAligner aligner(leftImage, rightImage);
+			aligner.alignImages();
+
+			imwrite(outputFolder + "left_overlap.png", aligner.getLeftOverlap());
+			imwrite(outputFolder + "right_overlap.png", aligner.getRightOverlap());
+			imshow("Left overlap", aligner.getLeftOverlap());
+			imshow("Right overlap", aligner.getRightOverlap());
+
+			CostMap costMap(aligner.getLeftOverlap(), aligner.getRightOverlap(), aligner.getMask());
+			costMap.buildCostMap();
+
+			testColorMap(costMap, outputFolder);
+			testEdgeMap(costMap, outputFolder);
+			testTextureMap(costMap, outputFolder);
+			testSaliencyMap(costMap, outputFolder);
+			testCostMap(costMap, aligner.getMask(), outputFolder);
+			testPotentialField(costMap, aligner.getMask(), aligner.getSeamStart(), outputFolder);
+			waitKey(0);
+		}
+		catch (const runtime_error& e)
+		{
+			cout << "Stopped: " << e.what() << endl;
+		}
+		catch (const cv::Exception& e)
+		{
+			cout << "OpenCV error: " << e.what() << endl;
+		}
+	}
+
+	// Shows both overlaps at half strength, with the seam drawn on top.
+	// Misaligned areas appear doubled.
+	void testOverlay(const string& leftPath, const string& rightPath, int range, const string& outputFolder)
+	{
+		Mat leftImage = imread(leftPath);
+		Mat rightImage = imread(rightPath);
+		if (leftImage.empty() || rightImage.empty())
+		{
+			cout << "Could not load images." << endl;
+			return;
+		}
+
+		try
+		{
+			std::filesystem::create_directories(outputFolder);
+			ImageAligner aligner(leftImage, rightImage);
+			aligner.alignImages();
+
+			Mat overlay;
+			addWeighted(aligner.getLeftOverlap(), 0.5, aligner.getRightOverlap(), 0.5, 0, overlay);
+
+			Seam seam(aligner.getLeftOverlap(), aligner.getRightOverlap(), aligner.getMask(),
+				aligner.getSeamStart(), aligner.getSeamEnd());
+			seam.findSeam();
+			seam.evaluateSeam();
+			seam.optimizeSeam(range);
+
+			Mat view = drawSeam(overlay, seam.getSeam(), Scalar(0, 0, 255));
+			circle(view, aligner.getSeamStart(), 6, Scalar(0, 255, 255), 2);
+			circle(view, aligner.getSeamEnd(), 6, Scalar(0, 255, 255), 2);
+			imwrite(outputFolder + "overlay.png", view);
+			namedWindow("Overlay", WINDOW_NORMAL);
+			imshow("Overlay", view);
+			waitKey(0);
+		}
+		catch (const runtime_error& e)
+		{
+			cout << "Stopped: " << e.what() << endl;
+		}
+		catch (const cv::Exception& e)
+		{
+			cout << "OpenCV error: " << e.what() << endl;
+		}
+	}
+
+	// Runs the seam and blend steps on aligned images
+	void testStitch(const string& leftPath, const string& rightPath, int range, const string& outputFolder)
+	{
+		Mat leftImage = imread(leftPath);
+		Mat rightImage = imread(rightPath);
+		if (leftImage.empty() || rightImage.empty())
+		{
+			cout << "Could not load images." << endl;
+			return;
+		}
+
+		try
+		{
+			std::filesystem::create_directories(outputFolder);
+
+			ImageAligner aligner(leftImage, rightImage);
+			aligner.alignImages();
+
+			Seam seam(aligner.getLeftOverlap(), aligner.getRightOverlap(), aligner.getMask(),
+				aligner.getSeamStart(), aligner.getSeamEnd());
+
+			// Find, evaluate and optimize the seam before blending
+			testSeam(seam, aligner.getLeftOverlap(), range, outputFolder);
+
+			Blend blend(aligner.getLeftCanvas(), aligner.getRightCanvas(), aligner.getLeftImageMask(),
+				aligner.getMask(), aligner.getROI(), aligner.getLeftCorners(), aligner.getRightCorners(),
+				aligner.getOverlapCorners(), seam.getSeam());
+
+			testBlend(blend, outputFolder);
+
+			waitKey(0);
+		}
+		catch (const runtime_error& e)
+		{
+			cout << "Stopped: " << e.what() << endl;
+		}
+		catch (const cv::Exception& e)
+		{
+			cout << "OpenCV error: " << e.what() << endl;
+		}
+	}
+
 	// Runs the full pipeline on each image pair and writes one CSV row per pair.
-// Records seam quality before and after optimization, and the time for each stage.
+	// Records seam quality before and after optimization, and the time for each stage.
 	void testResults(const vector<string>& pairNames, const vector<string>& leftPaths,
 		const vector<string>& rightPaths, int range, const string& csvPath)
 	{
@@ -375,7 +394,10 @@ namespace tests
 				double sdsimChange = 100.0 * (sdsimOptimized - sdsimFirst) / sdsimFirst;
 				double maeChange = 100.0 * (maeOptimized - maeFirst) / maeFirst;
 
-				imwrite("OutputImages/" + pairNames[p] + "_stitched.png", blend.getBlendedImage());
+				// Save the stitched image in the pair's own folder
+				string pairFolder = "OutputImages/" + pairNames[p] + "/";
+				std::filesystem::create_directories(pairFolder);
+				imwrite(pairFolder + "stitched.png", blend.getBlendedImage());
 
 				csv << pairNames[p] << ","
 					<< rightImage.cols << "," << rightImage.rows << "," << overlapPercent << ","
