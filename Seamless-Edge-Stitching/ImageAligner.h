@@ -1,3 +1,19 @@
+/*
+* File:   ImageAligner.h
+* Author: Mia Good
+*
+* Description:  Declares the ImageAligner class, which aligns two images with SIFT feature
+*               matches and a RANSAC homography, places both on a shared canvas, and finds
+*               their overlap, masks, corners and seam end points.
+*
+* Assumptions:  Images are 3-channel BGR with enough matching features to estimate a
+*               homography. The image outlines are convex, overlap, and cross each other
+*               at exactly 2 points.
+*
+* Code Use:     Construct with the left and right images, call alignImages(), then read
+*               the results through the getters.
+*/
+
 #pragma once
 #include <opencv2/core.hpp>
 #include <vector>
@@ -61,5 +77,5 @@ private:
 	void findOverlap();
 
 	vector<Point2f> findCorners(const Mat& img) const;
-	vector<Point2f> findCrossPoints(vector<Point2f> overlap);
+	vector<Point2f> findCrossPoints(const vector<Point2f> overlap) const;
 };

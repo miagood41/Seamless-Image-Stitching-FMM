@@ -1,3 +1,20 @@
+/*
+* File:   Tests.cpp
+* Author: Mia Good
+* 
+* Description:  Test and visualization functions for each stage of the program: feature maps,
+*               cost map, potential field, seam, overlay and blend. Also runs a batch test 
+*               that writes seam quality and timing results for each image pair to a CSV file.
+* 
+* Assumptions:  Output folders can be created and written to. A display is available for the 
+*               imshow windows, except in testResults, which only writes files.
+* 
+* Code Use:     Called from Main.cpp through the declarations in namespace tests. Each test 
+*               takes the image paths and an output folder. testResults takes lists of pairs
+*               and a CSV path.
+*/
+
+#include "Tests.h"
 #include "ImageAligner.h"
 #include "CostMap.h"
 #include "PotentialField.h"
@@ -21,18 +38,24 @@ using std::runtime_error;
 
 namespace tests
 {
-	// Draws each seam point on a copy of the image
+	/*
+	* @brief Draws each seam point as a filled circle on a copy of the image.
+	* The original image is left unchanged.
+	*/
 	Mat drawSeam(const Mat& image, const vector<Point>& seam, Scalar color)
 	{
 		Mat view = image.clone();
-		for (int i = 0; i < seam.size(); i++)
+		for (int i = 0; i < (int)seam.size(); i++)
 		{
 			circle(view, seam[i], 1, color, -1);
 		}
 		return view;
 	}
 
-	// Prints the seam size and its mean SDSIM and MAE
+
+	/*
+	* @brief Prints the number of seam points and the seam's mean SDSIM and mean MAE.
+	*/
 	void printSeam(const Seam& seam)
 	{
 		cout << "Seam points: " << seam.getSeam().size() << endl;
@@ -40,57 +63,72 @@ namespace tests
 		cout << "Mean MAE:    " << seam.getMeanMAE() << endl;
 	}
 
-	// Seconds passed since the given start time
+	/*
+	* @brief Returns the number of seconds elapsed since the given start time.
+	*/
 	double secondsSince(std::chrono::steady_clock::time_point start)
 	{
 		std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
 		return elapsed.count();
 	}
 
-	// Replaces commas so text stays in one CSV column
+	/*
+	* @brief Replaces commas and newlines with semicolons so the text stays in one CSV column.
+	*/
 	string cleanForCsv(string text)
 	{
-		for (int i = 0; i < text.size(); i++)
+		for (int i = 0; i < (int)text.size(); i++)
 		{
 			if (text[i] == ',' || text[i] == '\n') { text[i] = ';'; }
 		}
 		return text;
 	}
 
-	// Shows and saves the color map
-	void testColorMap(CostMap& costMap, const string& outputFolder)
+	/*
+	* @brief Displays the color map and saves it as color_map.png.
+	*/
+	void testColorMap(const CostMap& costMap, const string& outputFolder)
 	{
 		Mat colorMap = costMap.getColorMap();
 		imwrite(outputFolder + "color_map.png", colorMap);
 		imshow("Color map", colorMap);
 	}
 
-	// Shows and saves the edge map
-	void testEdgeMap(CostMap& costMap, const string& outputFolder)
+	/*
+	* @brief Displays the edge map and saves it as edge_map.png.
+	*/
+	void testEdgeMap(const CostMap& costMap, const string& outputFolder)
 	{
 		Mat edgeMap = costMap.getEdgeMap();
 		imwrite(outputFolder + "edge_map.png", edgeMap);
 		imshow("Edge map", edgeMap);
 	}
 
-	// Shows and saves the texture map
-	void testTextureMap(CostMap& costMap, const string& outputFolder)
+	/*
+	* @brief Displays the texture map and saves it as texture_map.png.
+	*/
+	void testTextureMap(const CostMap& costMap, const string& outputFolder)
 	{
 		Mat textureMap = costMap.getTextureMap();
 		imwrite(outputFolder + "texture_map.png", textureMap);
 		imshow("Texture map", textureMap);
 	}
 
-	// Shows and saves the saliency map
-	void testSaliencyMap(CostMap& costMap, const string& outputFolder)
+	/*
+	* @brief Displays the saliency map and saves it as saliency_map.png.
+	*/
+	void testSaliencyMap(const CostMap& costMap, const string& outputFolder)
 	{
 		Mat saliencyMap = costMap.getSaliencyMap();
 		imwrite(outputFolder + "saliency_map.png", saliencyMap);
 		imshow("Saliency map", saliencyMap);
 	}
 
-	// Shows and saves the cost map, scaled to 0 to 255 inside the overlap
-	void testCostMap(CostMap& costMap, const Mat& imageMask, const string& outputFolder)
+	/*
+	* @brief Displays the cost map and saves it as cost_map.png.
+	* Values are scaled to 0 to 255 within the overlap mask.
+	*/
+	void testCostMap(const CostMap& costMap, const Mat& imageMask, const string& outputFolder)
 	{
 		Mat costView;
 		normalize(costMap.getCostMap(), costView, 0, 255, NORM_MINMAX, CV_8U, imageMask);
@@ -98,8 +136,12 @@ namespace tests
 		imshow("Cost map", costView);
 	}
 
-	// Builds the potential field from the seam start, then shows and saves it
-	void testPotentialField(CostMap& costMap, const Mat& imageMask, Point start, const string& outputFolder)
+	/*
+	* @brief Builds the potential field from the seam start, then displays it and saves it as potential_field.png.
+	* Arrival times are shown with a JET color map, pixels outside the overlap are black,
+	* and the seam start is circled in white.
+	*/
+	void testPotentialField(const CostMap& costMap, const Mat& imageMask, Point start, const string& outputFolder)
 	{
 		PotentialField field(costMap.getCostMap(), imageMask);
 		Mat arrivalTime = field.buildPotentialField(start);
@@ -118,8 +160,11 @@ namespace tests
 		imshow("Potential field", colorView);
 	}
 
-	// Finds and evaluates the seam, then optimizes it.
-	// The first seam is drawn in red and the optimized seam in green.
+	/*
+	* @brief Finds, evaluates and optimizes the seam, printing its results before and after optimization.
+	* The first seam is drawn in red and the optimized seam in cyan, then the image is displayed
+	* and saved as seam.png.
+	*/
 	void testSeam(Seam& seam, const Mat& leftOverlap, int range, const string& outputFolder)
 	{
 		seam.findSeam();
@@ -139,7 +184,9 @@ namespace tests
 		imshow("Seam", view);
 	}
 
-	// Blends the images, then shows and saves the blend mask and result
+	/*
+	* @brief Blends the images, saves the blend mask and blended image, and displays the blended image.
+	*/
 	void testBlend(Blend& blend, const string& outputFolder)
 	{
 		blend.blendImages();
@@ -152,7 +199,10 @@ namespace tests
 		imshow("Blended image", blend.getBlendedImage());
 	}
 
-	// Saves the overlaps, all four feature maps, the cost map and the potential field
+	/*
+	* @brief Aligns an image pair and saves the overlaps, the four feature maps, the cost map and the potential field.
+	* Each image is also displayed. Alignment and OpenCV errors are caught and printed.
+	*/
 	void testFeatures(const string& leftPath, const string& rightPath, const string& outputFolder)
 	{
 		Mat leftImage = imread(leftPath);
@@ -196,8 +246,11 @@ namespace tests
 		}
 	}
 
-	// Shows both overlaps at half strength, with the seam drawn on top.
-	// Misaligned areas appear doubled.
+	/*
+	* @brief Draws the optimized seam over an even mix of both overlaps and saves it as overlay.png.
+	* Misaligned areas appear doubled. The seam start and end are circled in yellow.
+	* Alignment and OpenCV errors are caught and printed.
+	*/
 	void testOverlay(const string& leftPath, const string& rightPath, int range, const string& outputFolder)
 	{
 		Mat leftImage = imread(leftPath);
@@ -241,7 +294,10 @@ namespace tests
 		}
 	}
 
-	// Runs the seam and blend steps on aligned images
+	/*
+	* @brief Aligns an image pair, then runs the seam and blend tests on it.
+	* Alignment and OpenCV errors are caught and printed.
+	*/
 	void testStitch(const string& leftPath, const string& rightPath, int range, const string& outputFolder)
 	{
 		Mat leftImage = imread(leftPath);
@@ -283,8 +339,12 @@ namespace tests
 		}
 	}
 
-	// Runs the full pipeline on each image pair and writes one CSV row per pair.
-	// Records seam quality before and after optimization, and the time for each stage.
+	/*
+	* @brief Runs the full pipeline on each image pair and writes one CSV row per pair.
+	* Records image size, overlap percentage, seam quality before and after optimization,
+	* truncation details and the time for each stage. Each stitched image is saved to
+	* OutputImages/<pair>/stitched.png. A failed pair has its error written to the status column.
+	*/
 	void testResults(const vector<string>& pairNames, const vector<string>& leftPaths,
 		const vector<string>& rightPaths, int range, const string& csvPath)
 	{
@@ -304,7 +364,7 @@ namespace tests
 			<< "time_stitching,time_total,"
 			<< "status" << endl;
 
-		for (int p = 0; p < pairNames.size(); p++)
+		for (int p = 0; p < (int)pairNames.size(); p++)
 		{
 			cout << "Running " << pairNames[p] << endl;
 
@@ -348,7 +408,8 @@ namespace tests
 				float sdsimFirst = seam.getMeanSDSIM();
 				float maeFirst = seam.getMeanMAE();
 
-				// Optimize the seam
+				// Optimize the seam. When the seam is truncated, optimizeSeam() also evaluates
+				// the new seam, so this time includes a second evaluation.
 				start = std::chrono::steady_clock::now();
 				seam.optimizeSeam(range);
 				double timeOptimize = secondsSince(start);

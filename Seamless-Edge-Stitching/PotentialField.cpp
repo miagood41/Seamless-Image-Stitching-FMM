@@ -1,7 +1,24 @@
+/*
+* File:   PotentialField.cpp
+* Author: Mia Good
+* 
+* Description:  Calculates the arrival time of a wave spreading across the overlap from the 
+*               seam start, using the fast marching method. The cost map acts as 1 / speed, 
+*               so arrival time rises faster through high cost areas.
+* Assumptions:  The cost map is CV_32F with every value above 0 and is the same size as 
+*               the mask. The seam start lies inside the mask.
+* Code Use:     Construct with a cost map and mask, then call buildPotentialField() with 
+*               the start point. Each object builds one field.
+*/
+
 #include "PotentialField.h"
 #include <algorithm>
 #include <cmath>
 
+/*
+* @brief Sets every arrival time to infinity and marks every pixel Far.
+* Pixels outside the overlap mask are marked Blocked.
+*/
 PotentialField::PotentialField(const Mat& costMap, const Mat& imageMask)
 	: costMap(costMap)
 {
@@ -10,28 +27,20 @@ PotentialField::PotentialField(const Mat& costMap, const Mat& imageMask)
 	statusMap.setTo(Blocked, imageMask == 0);
 }
 
-// Take the pixel with the smallest arrival time out of the queue. 
-// If it’s already Alive, skip it
-// Mark it Alive.
-// For each of its neighbours that isn’t Alive or Blocked
-//	T1 = the smaller arrival time of that neighbor’s left and right neighbours, 
-//	T2 = the smaller of its up and down neighbors.
-//	Calculate its arrival time (Eq. 14), use the cost map value 
-//	as 1 / V. If either T1 or T2 is still infinity, the formula becomes the  
-//	one not infinity plus the cost map value.
-//	If the result of that is smaller than the neighbor’s current
-//  arrival time, hold that result, mark the neighbor as Narrow,
-//  and add it to the queue.
-//  Repeat until the queue is empty
+/*
+* @brief Builds the potential field with the fast marching method, spreading outward 
+*        from the seam start.
+* Returns the arrival time map. Blocked and unreached pixels stay infinite.
+*/
 Mat PotentialField::buildPotentialField(Point seamStart)
 {
 	// Wave starts at the seam start at Time 0
 	arrivalTime.at<float>(seamStart) = 0.0f;
 	statusMap.at<uchar>(seamStart) = Narrow;
-	narrowBand.push({ 0.0, seamStart });
+	narrowBand.push({ 0.0f, seamStart });
 
-	int dx[4] = { 1, -1, 0, 0 }; // right, left neighbors
-	int dy[4] = { 0, 0, 1, -1 }; // top, bottom neighbors
+	const int dx[4] = { 1, -1, 0, 0 }; // right, left neighbors
+	const int dy[4] = { 0, 0, 1, -1 }; // bottom, top neighbors
 
 	while (!narrowBand.empty())
 	{
@@ -64,9 +73,13 @@ Mat PotentialField::buildPotentialField(Point seamStart)
 			}
 		}
 	}
-	return arrivalTime;
+	return arrivalTime.clone();
 }
 
+/*
+* @brief Returns the arrival time of a pixel if it is Alive.
+* Returns infinity if the pixel is out of bounds or not yet Alive.
+*/
 float PotentialField::getKnownTime(Point pixel) const
 {
 	// Not in the costMap bounds
@@ -84,10 +97,11 @@ float PotentialField::getKnownTime(Point pixel) const
 	return arrivalTime.at<float>(pixel);
 }
 
-// T1 = min(T(x - deltaX, y), T(x + deltaX, y))
-// T2 = min(T(x, y - deltaY), T(x, y + deltaY))
-// T = T1 + T2 + sqrt(2 * (1 / V)^2 - (T1 - T2)^2
-// or T = 1 / V + min(T1, T2)
+/*
+* @brief Calculates a pixel's arrival time from its Alive neighbors, using the 
+*        cost map value as 1 / V.
+* Falls back to the cost plus the smaller of T1 and T2 when the two differ by at least the cost.
+*/
 float PotentialField::calculateArrivalTime(Point pixel) const
 {
 	float left  = getKnownTime(pixel + Point(-1, 0));

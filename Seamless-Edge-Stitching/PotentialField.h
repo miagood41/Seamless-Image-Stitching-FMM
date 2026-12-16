@@ -1,3 +1,18 @@
+/*
+* File:   PotentialField.h
+* Author: Mia Good
+*
+* Description:  Declares the PotentialField class, which calculates the arrival time of a
+*               wave spreading across the overlap from the seam start, using the fast
+*               marching method with the cost map as 1 / speed.
+*
+* Assumptions:  The cost map is CV_32F with every value above 0 and is the same size as
+*               the mask. The seam start lies inside the mask.
+*
+* Code Use:     Construct with a cost map and mask, then call buildPotentialField() with
+*               the start point. Each object builds one field.
+*/
+
 #pragma once
 #include <opencv2/core.hpp>
 #include <vector>

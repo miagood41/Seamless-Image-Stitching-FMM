@@ -1,3 +1,19 @@
+/*
+* File:   Blend.h
+* Author: Mia Good
+*
+* Description:  Declares the Blend class, which joins two aligned images along a seam.
+*               Blend builds a mask for the left image's side of the seam, composes the
+*               stitched canvas, and applies Poisson blending to hide the seam.
+*
+* Assumptions:  The seam is in overlap space and both of its ends lie within 1 pixel of an
+*               overlap corner. Both canvases are the same size and the ROI matches the
+*               overlap mask.
+*
+* Code Use:     Construct with the ImageAligner results and the final seam, call blendImages(),
+*               then call getBlendedImage().
+*/
+
 #pragma once
 #include <opencv2/core.hpp>
 #include <opencv2/imgproc.hpp>

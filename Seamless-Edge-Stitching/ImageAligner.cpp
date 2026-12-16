@@ -1,3 +1,19 @@
+/*
+* File:   ImageAligner.cpp
+* Author: Mia Good
+* 
+* Description:  Aligns two images using SIFT feature matches and a RANSAC homography,  
+*               warps both onto a shared canvas, and finds their overlap. Provides the  
+*               overlap crops, masks, corners and seam end points used by Seam and Blend.
+*
+* Assumptions:  Images are 3-channel BGR with enough matching features to estimate a 
+*               homography. The image outlines are convex, overlap, and cross each other 
+*               at exactly 2 points.
+* 
+* Code Use:     Construct with the left and right images, call alignImages(), then read 
+*               the results through the getters.
+*/
+
 #include "ImageAligner.h"
 #include <opencv2/imgproc.hpp>
 #include <opencv2/calib3d.hpp>
@@ -5,12 +21,18 @@
 #include <stdexcept>
 #include <string>
 
+/*
+* @brief Stores the left and right images to be aligned.
+*/
 ImageAligner::ImageAligner(const Mat& leftImage, const Mat& rightImage)
 	: leftImage(leftImage), rightImage(rightImage)
 {
 }
 
-// Matching and feature detection using SIFT
+/*
+* @brief Detects SIFT keypoints and descriptors in both images and matches them.
+* Matching uses brute force with cross-check.
+*/
 void ImageAligner::detectFeatures()
 {
 	Mat descriptor1, descriptor2;
@@ -25,6 +47,10 @@ void ImageAligner::detectFeatures()
 	matcher->match(descriptor1, descriptor2, matches);
 }
 
+/*
+* @brief Estimates the homography that maps the left image onto the right image's frame.
+* Uses the matched keypoint positions with RANSAC.
+*/
 void ImageAligner::estimateHomography()
 {
 	vector<Point2f> leftPoints;
@@ -32,7 +58,7 @@ void ImageAligner::estimateHomography()
 	
 	// Check all the matches, add the keypoint1 position to the leftPoint list
 	// and the position of the keypoint2 match to the rightPoint list.
-	for (int i = 0; i < matches.size(); i++)
+	for (int i = 0; i < (int)matches.size(); i++)
 	{
 		DMatch match = matches[i];
 		leftPoints.push_back(keypoints1[match.queryIdx].pt);
@@ -40,19 +66,32 @@ void ImageAligner::estimateHomography()
 	}
 
 	homography = findHomography(leftPoints, rightPoints, RANSAC);
+
+	if (homography.empty())
+	{
+		throw std::runtime_error("Homography could not be estimated.");
+	}
 }
 
+/*
+* @brief Returns the four corners of the image, clockwise from the top left.
+*/
 vector<Point2f> ImageAligner::findCorners(const Mat& img) const
 {
 	vector<Point2f> corners = {
-		Point2f(0.0, 0.0),
-		Point2f(img.cols, 0.0),
-		Point2f(img.cols, img.rows),
-		Point2f(0.0, img.rows)
+		Point2f(0.0f, 0.0f),
+		Point2f((float)img.cols, 0.0f),
+		Point2f((float)img.cols, (float)img.rows),
+		Point2f(0.0f, (float)img.rows)
 	};
 	return corners;
 }
 
+/*
+* @brief Warps the left image into the right image's frame and places both images on a shared canvas.
+* The canvas is the bounding rectangle of all eight corners, shifted into positive space.
+* Also builds the left image mask and moves both sets of corners into canvas space.
+*/
 void ImageAligner::warpImage()
 {
 	leftCorners = findCorners(leftImage);
@@ -75,7 +114,7 @@ void ImageAligner::warpImage()
 	translation.at<double>(0, 2) = -canvasBoundary.x;
 	translation.at<double>(1, 2) = -canvasBoundary.y;
 
-	// Warp and/or shift both images into postive canvas space to be canvas size images
+	// Warp and/or shift both images into positive canvas space to be canvas size images
 	warpPerspective(leftImage, leftCanvas, translation * homography, canvasSize);
 	warpPerspective(rightImage, rightCanvas, translation, canvasSize);
 
@@ -88,19 +127,22 @@ void ImageAligner::warpImage()
 	perspectiveTransform(rightCorners, rightCorners, translation);
 }
 
-// Returns the points where the overlap's verticies cross the two image's boundaries.
-vector<Point2f> ImageAligner::findCrossPoints(vector<Point2f> overlap)
+/*
+* @brief Returns the overlap vertices where the two image boundaries cross.
+* A vertex within half a pixel of an image corner counts as a corner, not a cross point.
+*/
+vector<Point2f> ImageAligner::findCrossPoints(const vector<Point2f> overlap) const
 {
 	vector<Point2f> crossPoints;
 
-	// Check each vertex of the overlap quad
-	for (int i = 0; i < overlap.size(); i++)
+	// Check each vertex of the overlap
+	for (int i = 0; i < (int)overlap.size(); i++)
 	{
 		bool isCorner = false;
 
 		// Compare this vertex against all 8 corners of the images
 		// If its less than half a pixel away from a corner then its a corner, not a crosspoint.
-		for (int j = 0; j < 4; j++)
+		for (int j = 0; j < leftCorners.size(); j++)
 		{
 			if (norm(overlap[i] - leftCorners[j]) < 0.5 || norm(overlap[i] - rightCorners[j]) < 0.5)
 			{
@@ -116,8 +158,11 @@ vector<Point2f> ImageAligner::findCrossPoints(vector<Point2f> overlap)
 	return crossPoints;
 }
 
-// overlapCorners are the corners of the overlap shape as decimals
-// pixelVertices are the corners of the overlap shape as pixels
+/*
+* @brief Finds the overlap of the two images and crops both canvases and the overlap mask to its bounding rectangle.
+* The two cross points become the seam start and end in overlap space.
+* Throws if the images do not overlap, are not convex, or do not have exactly 2 cross points.
+*/
 void ImageAligner::findOverlap()
 {
 	// Finds the shape created by the two overlapping sets of corner points
@@ -138,7 +183,7 @@ void ImageAligner::findOverlap()
 	// The overlap points are pixels, which require integer values so
 	// round to the nearest integer.
 	vector<Point> pixelVertices;
-	for (int i = 0; i < overlapCorners.size(); i++)
+	for (int i = 0; i < (int)overlapCorners.size(); i++)
 	{
 		int x = cvRound(overlapCorners[i].x);
 		int y = cvRound(overlapCorners[i].y);
@@ -149,7 +194,8 @@ void ImageAligner::findOverlap()
 	crossPoints = findCrossPoints(overlapCorners);
 	if (crossPoints.size() != 2)
 	{
-		throw std::runtime_error("Exactly 2 cross points are allowed, " + std::to_string(crossPoints.size()) + " were found.");
+		throw std::runtime_error("Exactly 2 cross points are allowed, " + 
+			std::to_string(crossPoints.size()) + " were found.");
 	}
 
 	// Draws a white shape where the boundaries overlap, on a new canvas sized Mat 
@@ -176,7 +222,9 @@ void ImageAligner::findOverlap()
 	seamEnd     = crossPoints[1] - origin;
 }
 
-// Coordinator
+/*
+* @brief Runs the alignment steps in order: detect features, estimate the homography, warp, then find the overlap.
+*/
 void ImageAligner::alignImages()
 {
 	detectFeatures();
@@ -185,61 +233,97 @@ void ImageAligner::alignImages()
 	findOverlap();
 }
 
+/*
+* @brief Returns the warped left image on the canvas.
+*/
 Mat ImageAligner::getLeftCanvas() const
 {
-	return leftCanvas;
+	return leftCanvas.clone();
 }
 
+/*
+* @brief Returns the shifted right image on the canvas.
+*/
 Mat ImageAligner::getRightCanvas() const
 {
-	return rightCanvas;
+	return rightCanvas.clone();
 }
 
+/*
+* @brief Returns the mask of the warped left image on the canvas.
+*/
 Mat ImageAligner::getLeftImageMask() const
 {
-	return leftImageMask;
+	return leftImageMask.clone();
 }
 
+/*
+* @brief Returns the left image cropped to the overlap.
+*/
 Mat ImageAligner::getLeftOverlap() const
 {
-	return leftOverlap;
+	return leftOverlap.clone();
 }
 
+/*
+* @brief Returns the right image cropped to the overlap.
+*/
 Mat ImageAligner::getRightOverlap() const
 {
-	return rightOverlap;
+	return rightOverlap.clone();
 }
 
+/*
+* @brief Returns the overlap mask, cropped to the overlap's bounding rectangle.
+*/
 Mat ImageAligner::getMask() const
 {
-	return imageMask;
+	return imageMask.clone();
 }
 
+/*
+* @brief Returns the warped left image's corners in canvas space.
+*/
 vector<Point2f> ImageAligner::getLeftCorners() const
 {
 	return leftCorners;
 }
 
+/*
+* @brief Returns the right image's corners in canvas space.
+*/
 vector<Point2f> ImageAligner::getRightCorners() const
 {
 	return rightCorners;
 }
 
+/*
+* @brief Returns the overlap polygon's corners in canvas space.
+*/
 vector<Point2f> ImageAligner::getOverlapCorners() const
 {
 	return overlapCorners;
 }
 
+/*
+* @brief Returns the overlap's bounding rectangle on the canvas.
+*/
 Rect ImageAligner::getROI() const
 {
 	return ROI;
 }
 
+/*
+* @brief Returns the seam start point in overlap space.
+*/
 Point ImageAligner::getSeamStart() const
 {
 	return seamStart;
 }
 
+/*
+* @brief Returns the seam end point in overlap space.
+*/
 Point ImageAligner::getSeamEnd() const
 {
 	return seamEnd;

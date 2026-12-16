@@ -1,5 +1,25 @@
-#include "Blend.h"
+/*
+* File:   Blend.cpp
+* Author: Mia Good
+* 
+* Description:  Joins the aligned images along the seam. Builds a mask for the left image's 
+*               side of the seam, composes the stitched canvas, then applies Poisson blending 
+*               to hide the seam.
+* 
+* Assumptions:  The seam is in overlap space and both of its ends lie within 1 pixel of an 
+*               overlap corner. Both canvases are the same size and the ROI matches the 
+*               overlap mask.
+* 
+* Code Use:     Construct with the ImageAligner results and the final seam, call blendImages(), 
+*               then call getBlendedImage().
+*/
 
+#include "Blend.h"
+#include <stdexcept>
+
+/*
+* @brief Stores the canvases, masks, overlap ROI, corner sets and seam used for blending.
+*/
 Blend::Blend(const Mat& leftCanvas, const Mat& rightCanvas, const Mat& leftImageMask,
 	const Mat& imageMask, Rect ROI, const vector<Point2f>& leftCorners,
 	const vector<Point2f>& rightCorners, const vector<Point2f>& overlapCorners,
@@ -10,6 +30,10 @@ Blend::Blend(const Mat& leftCanvas, const Mat& rightCanvas, const Mat& leftImage
 {
 }
 
+/*
+* @brief Returns the index of the overlap corner within 1 pixel of the given point.
+* The point is converted from overlap space to canvas space first. Returns -1 if no corner matches.
+*/
 int Blend::findCornerIndex(Point point) const
 {
 	// Convert the point to canvas space to match overlapCorners
@@ -17,9 +41,9 @@ int Blend::findCornerIndex(Point point) const
 	Point2f canvasPoint = Point2f(point) + origin;
 
 	// Find the index of the corner that's within 1 pixel of the point
-	for (int i = 0; i < overlapCorners.size(); i++)
+	for (int i = 0; i < (int)overlapCorners.size(); i++)
 	{
-		if ( norm(overlapCorners[i] - canvasPoint) < 1.0 )
+		if (norm(overlapCorners[i] - canvasPoint) < 1.0)
 		{
 			return i;
 		}
@@ -27,22 +51,36 @@ int Blend::findCornerIndex(Point point) const
 	return -1;
 }
 
+/*
+* @brief Returns true if the point is within half a pixel of any of the given corners.
+*/
 bool Blend::isCorner(Point2f point, const vector<Point2f>& corners) const
 {
-	for (int i = 0; i < corners.size(); i++)
+	for (int i = 0; i < (int)corners.size(); i++)
 	{
 		if (norm(point - corners[i]) < 0.5) { return true; }
 	}
 	return false;
 }
 
-// Builds the blend mask, which marks the side of the seam
-// taken from the left image.
+/*
+* @brief Builds the blend mask, which marks the overlap pixels on the side of the seam taken
+*        from the left image.
+* A polygon is formed from the seam and the overlap corners between the seam end and seam start.
+* The mask is inverted if the filled side belongs to the right image, judged by which image's corners it holds.
+*/
 void Blend::buildMask()
 {
 	// Index of the overlap corners at the seam start and seam end
 	int seamStartIndex = findCornerIndex(seam.front());
 	int seamEndIndex   = findCornerIndex(seam.back());
+
+	// Both seam ends must match an overlap corner
+	if (seamStartIndex == -1 || seamEndIndex == -1)
+	{
+		throw std::runtime_error("Overlap corners do not match the seam start or seam end.");
+	}
+
 	int count = overlapCorners.size();
 
 	bool hasLeftCorner = false;
@@ -81,6 +119,10 @@ void Blend::buildMask()
 	}
 }
 
+/*
+* @brief Composes the stitched image by placing the left canvas over the right canvas.
+* The right image is then restored on its side of the seam within the overlap.
+*/
 void Blend::composeImage()
 {
 	// Place the left image over the right image, only within its mask
@@ -92,6 +134,11 @@ void Blend::composeImage()
 	rightCanvas(ROI).copyTo(blendedImage(ROI), rightSideMask);
 }
 
+/*
+* @brief Applies Poisson blending to clone the left side of the seam into the composed image.
+* The right side mask is extended 5 pixels past the seam so the destination holds
+* right image values along the seam.
+*/
 void Blend::blendPoisson()
 {
 	Mat canvasMask = Mat::zeros(blendedImage.size(), CV_8U);
@@ -118,6 +165,9 @@ void Blend::blendPoisson()
 	blendedImage = poissonImage;
 }
 
+/*
+* @brief Runs the blend steps in order: build the mask, compose the image, then Poisson blend.
+*/
 void Blend::blendImages()
 {
 	buildMask();
@@ -125,12 +175,18 @@ void Blend::blendImages()
 	blendPoisson();
 }
 
+/*
+* @brief Returns the blended image.
+*/
 Mat Blend::getBlendedImage() const
 {
-	return blendedImage;
+	return blendedImage.clone();
 }
 
+/*
+* @brief Returns the blend mask.
+*/
 Mat Blend::getBlendMask() const
 {
-	return blendMask;
+	return blendMask.clone();
 }

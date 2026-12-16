@@ -167,6 +167,7 @@
     <ClInclude Include="CostMap.h" />
     <ClInclude Include="PotentialField.h" />
     <ClInclude Include="Seam.h" />
+    <ClInclude Include="Tests.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

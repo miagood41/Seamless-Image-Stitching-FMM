@@ -1,5 +1,27 @@
+/*
+* File:   Main.cpp
+* Author: Mia Good
+* 
+* Purpose:      This program stitches two overlapping images into one image, using a seam
+*               found through a fast marching potential field and blended together with 
+*               Poisson blending.
+* 
+* Description:  Program entry point. Stitches the pair in LEFT_PATH and RIGHT_PATH and shows
+*               the result. Also holds helpers to load images, stitch a pair, stitch several
+*               pairs, run the tests, and save or display the output.
+* 
+* Assumptions:  Input images are in InputImages/ and OutputImages/ can be written to.
+*               Each pair is listed left image first, and the two images overlap.
+*
+* Code Use:     Run with no arguments. Edit LEFT_PATH and RIGHT_PATH to choose the pair.
+*               Uncomment stitchPairs or runTests in main to stitch or test the pairs in
+*               pairNames, leftPaths and rightPaths.
+*/
+
 #include <opencv2/core.hpp>
+#include <opencv2/imgcodecs.hpp>
 #include <opencv2/highgui.hpp>
+#include <filesystem>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -7,30 +29,27 @@
 #include "ImageAligner.h"
 #include "Seam.h"
 #include "Blend.h"
+#include "Tests.h"
 using namespace cv;
 using std::vector;
 using std::string;
 
-const int SCALE = 4;
+// Images to stitch
+const string LEFT_PATH  = "InputImages/039.jpg";
+const string RIGHT_PATH = "InputImages/040.jpg";
+
+// Number of seam points averaged when finding the truncation point
 const int RANGE = 15;
 
-namespace tests {
-	void testFeatures(const string& leftPath, const string& rightPath, const string& outputFolder);
-	void testOverlay(const string& leftPath, const string& rightPath, int range, const string& outputFolder);
-	void testStitch(const string& leftPath, const string& rightPath, int range, const string& outputFolder);
-	void testResults(const vector<string>& pairNames, const vector<string>& leftPaths,
-		const vector<string>& rightPaths, int range, const string& csvPath);
-}
-
 /*
- * @brief Loads two color images from the working directory
+ * @brief Loads two color images
  *
- * @param file1 The file name of the first image.
- * @param file2 The file name of the second image.
+ * @param file1 The file path of the first image.
+ * @param file2 The file path of the second image.
  * @param img1  The first image.
  * @param img2  The second image.
  * @return      True if both images are loaded, false otherwise.
- * @pre         Both images exist in the working directory.
+ * @pre         Both images exist at the given path.
  * @post        If true, img1 and img2 hold color images.
  */
 bool loadImages(const string& file1, const string& file2, Mat& img1, Mat& img2)
@@ -48,8 +67,10 @@ bool loadImages(const string& file1, const string& file2, Mat& img1, Mat& img2)
 	return true;
 }
 
-// Contains method calls for the full sequence of events
-// Takes two images, returns one back
+/*
+* @brief Stitches two images and returns the blended result.
+* Runs alignment, seam finding, seam evaluation, seam optimization and blending in order.
+*/
 Mat stitchPair(const Mat& img1, const Mat& img2)
 {
 	ImageAligner aligner(img1, img2);
@@ -71,31 +92,82 @@ Mat stitchPair(const Mat& img1, const Mat& img2)
 	return blend.getBlendedImage();
 }
 
-void outputStitched(const Mat& img)
+/*
+* @brief Saves the stitched image to the given path, displays it and waits for a key press.
+*/
+void outputStitched(const Mat& img, const string& path)
 {
-	imwrite("OutputImages/output.jpg", img);
+	std::filesystem::create_directories(std::filesystem::path(path).parent_path());
+	imwrite(path, img);
 	imshow("Output", img);
 	waitKey(0);
 }
 
-// Shows an image in a resizable window at a readable size, then waits for a key
-void showResult(const Mat& img, const string& title)
+/*
+* @brief Stitches each image pair and saves the result to OutputImages/<pair name>/output.jpg.
+* A pair that fails to load or stitch is skipped.
+*/
+void stitchPairs(const vector<string>& pairNames, const vector<string>& leftPaths,
+	const vector<string>& rightPaths)
 {
-	namedWindow(title, WINDOW_NORMAL);
-	int windowWidth = 1200;
-	int windowHeight = windowWidth * img.rows / img.cols;
-	resizeWindow(title, windowWidth, windowHeight);
-	imshow(title, img);
-	waitKey(0);
+	for (int i = 0; i < (int)pairNames.size(); i++)
+	{
+		std::cout << "Pair " << pairNames[i] << std::endl;
+
+		Mat img1, img2, output;
+		if (!loadImages(leftPaths[i], rightPaths[i], img1, img2))
+		{
+			continue;
+		}
+
+		try
+		{
+			output = stitchPair(img1, img2);
+		}
+		catch (const std::runtime_error& e)
+		{
+			std::cout << "Stopped: " << e.what() << std::endl;
+			continue;
+		}
+		catch (const cv::Exception& e)
+		{
+			std::cout << "OpenCV error: " << e.what() << std::endl;
+			continue;
+		}
+
+		outputStitched(output, "OutputImages/" + pairNames[i] + "/output.jpg");
+	}
 }
+
+/*
+* @brief Runs the overlay and stitch tests on each image pair in the lists, then writes the results CSV.
+* The lists can hold a single pair or several pairs.
+*/
+void runTests(const vector<string>& pairNames, const vector<string>& leftPaths,
+	const vector<string>& rightPaths)
+{
+	for (int p = 0; p < (int)pairNames.size(); p++)
+	{
+		string outputFolder = "OutputImages/" + pairNames[p] + "/";
+		std::cout << "Pair " << pairNames[p] << std::endl;
+
+		//tests::testFeatures(leftPaths[p], rightPaths[p], outputFolder);
+		tests::testOverlay(leftPaths[p], rightPaths[p], RANGE, outputFolder);
+		tests::testStitch(leftPaths[p], rightPaths[p], RANGE, outputFolder);
+	}
+
+	tests::testResults(pairNames, leftPaths, rightPaths, RANGE, "OutputImages/results.csv");
+}
+
+/*
+* @brief Stitches the pair in LEFT_PATH and RIGHT_PATH and shows the result.
+* Holds the image pair lists used by stitchPairs and runTests.
+*/
 int main()
 {
-	/* Temporarily disabled for the demo video
-	// Load two images, assumed to be overlapping with large parallax
-	string filepath1 = "040.jpg";
-	string filepath2 = "039.jpg";
+	// Default. Stitch a single pair of images in LEFT_PATH and RIGHT_PATH
 	Mat img1, img2, output;
-	if (!loadImages(filepath1, filepath2, img1, img2))
+	if (!loadImages(LEFT_PATH, RIGHT_PATH, img1, img2))
 	{
 		return -1;
 	}
@@ -117,10 +189,10 @@ int main()
 
 	if (!output.empty())
 	{
-		outputStitched(output);
+		outputStitched(output, "OutputImages/output.jpg");
 	}
-	*/
-
+	
+	// Image Pairs. 
 	vector<string> pairNames = { "a", "b", "c", "d", "e", "f", "g", "h", "i" };
 	vector<string> leftPaths = {
 		"InputImages/067.jpg",
@@ -146,44 +218,15 @@ int main()
 		"InputImages/021.png"
 	};
 
-	// Positions of the pairs to run, where 0 is pair a and 8 is pair i
-	vector<int> selectedPairs = { 0, 1, 2, 3, 4, 5, 6, 7, 8 };
+	// * Uncomment to stitch every pair in the lists
+	//stitchPairs(pairNames, leftPaths, rightPaths);
 
-	for (int s = 0; s < selectedPairs.size(); s++)
-	{
-		int p = selectedPairs[s];
-		string outputFolder = "OutputImages/" + pairNames[p] + "/";
-		std::cout << "Pair " << pairNames[p] << std::endl;
-
-		// Stitch the pair once, to show the final result before and after the tests
-		Mat leftImage = imread(leftPaths[p]);
-		Mat rightImage = imread(rightPaths[p]);
-		Mat result;
-		try
-		{
-			result = stitchPair(leftImage, rightImage);
-		}
-		catch (const std::runtime_error& e)
-		{
-			std::cout << "Stopped: " << e.what() << std::endl;
-			continue;
-		}
-		catch (const cv::Exception& e)
-		{
-			std::cout << "OpenCV error: " << e.what() << std::endl;
-			continue;
-		}
-
-		showResult(result, "Final output");
-
-		//tests::testFeatures(leftPaths[p], rightPaths[p], outputFolder);
-		tests::testOverlay(leftPaths[p], rightPaths[p], RANGE, outputFolder);
-		tests::testStitch(leftPaths[p], rightPaths[p], RANGE, outputFolder);
-
-		//showResult(result, "Final output");
-	}
-
-	//tests::testResults(pairNames, leftPaths, rightPaths, RANGE, "OutputImages/results.csv");
+	// * Uncomment one of these to run the tests
+	// Tests on the single pair in LEFT_PATH and RIGHT_PATH
+	//runTests({ "test" }, { LEFT_PATH }, { RIGHT_PATH });
+	
+	// Tests on every pair in the lists
+	//runTests(pairNames, leftPaths, rightPaths);
 
 	return 0;
 }
