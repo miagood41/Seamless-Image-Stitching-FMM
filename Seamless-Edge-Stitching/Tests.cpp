@@ -266,7 +266,7 @@ namespace tests
 		blend.blendImages();
 
 		imwrite(outputFolder + "blend_mask.png", blend.getBlendMask());
-		imshow("Blend mask", blend.getBlendMask());
+		//imshow("Blend mask", blend.getBlendMask());
 
 		imwrite(outputFolder + "blended_image.png", blend.getBlendedImage());
 		imshow("Blended image", blend.getBlendedImage());

@@ -168,13 +168,13 @@ private:
 	/*
 	* @brief Finds a seam from start to end within a masked region.
 	*
-	* @param imageMask  The region the seam can pass through, 255 inside and 0 outside.
-	* @param start      The seam start point, in overlap space.
-	* @param end        The seam end point, in overlap space.
-	* @return           The seam points, from start to end.
-	* @pre              The start and end lie inside the region and are connected through it.
-	* @post             The object is unchanged. Throws std::runtime_error if the seam cannot
-	*                   be extracted.
+	* @param regionMask  The region the seam can pass through, 255 inside and 0 outside.
+	* @param start       The seam start point, in overlap space.
+	* @param end         The seam end point, in overlap space.
+	* @return            The seam points, from start to end.
+	* @pre               The start and end lie inside the region and are connected through it.
+	* @post              The object is unchanged. Throws std::runtime_error if the seam cannot
+	*                    be extracted.
 	*/
 	vector<Point> findSeam(const Mat& regionMask, Point start, Point end) const;
 

@@ -47,7 +47,7 @@ public:
 	*
 	* @return  A copy of the cost map, CV_32F and the size of the mask. Every value is
 	*          at least 0.001.
-	* @pre     buildCostMap() has been called. Otherwise the returned Mat is all zeros or empty.
+	* @pre     buildCostMap() has been called. Otherwise the returned Mat is empty.
 	* @post    The object is unchanged.
 	*/
 	Mat getCostMap() const;
