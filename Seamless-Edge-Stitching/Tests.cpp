@@ -9,7 +9,7 @@
 * Assumptions:  Output folders can be created and written to. A display is available for the 
 *               imshow windows, except in testResults, which only writes files.
 * 
-* Code Use:     Called from Main.cpp through the declarations in namespace tests. Each test 
+* Code Use:     Called from Main.cpp through the declarations in Tests.h. Each test 
 *               takes the image paths and an output folder. testResults takes lists of pairs
 *               and a CSV path.
 */
@@ -40,7 +40,13 @@ namespace tests
 {
 	/*
 	* @brief Draws each seam point as a filled circle on a copy of the image.
-	* The original image is left unchanged.
+	*
+	* @param image  The image to draw on.
+	* @param seam   The seam points, in the image's space.
+	* @param color  The circle color, in BGR.
+	* @return       A copy of the image with the seam drawn on it.
+	* @pre          image is a 3-channel image.
+	* @post         The original image is unchanged.
 	*/
 	Mat drawSeam(const Mat& image, const vector<Point>& seam, Scalar color)
 	{
@@ -52,9 +58,12 @@ namespace tests
 		return view;
 	}
 
-
 	/*
 	* @brief Prints the number of seam points and the seam's mean SDSIM and mean MAE.
+	*
+	* @param seam  The seam to print.
+	* @pre         The seam has been found and evaluated.
+	* @post        The seam is unchanged.
 	*/
 	void printSeam(const Seam& seam)
 	{
@@ -65,6 +74,11 @@ namespace tests
 
 	/*
 	* @brief Returns the number of seconds elapsed since the given start time.
+	*
+	* @param start  The start time.
+	* @return       The seconds elapsed.
+	* @pre          start is earlier than the current time.
+	* @post         None.
 	*/
 	double secondsSince(std::chrono::steady_clock::time_point start)
 	{
@@ -74,6 +88,11 @@ namespace tests
 
 	/*
 	* @brief Replaces commas and newlines with semicolons so the text stays in one CSV column.
+	*
+	* @param text  The text to clean, passed by value.
+	* @return      The cleaned text.
+	* @pre         None.
+	* @post        The caller's string is unchanged.
 	*/
 	string cleanForCsv(string text)
 	{
@@ -86,6 +105,12 @@ namespace tests
 
 	/*
 	* @brief Displays the color map and saves it as color_map.png.
+	*
+	* @param costMap       The cost map object holding the color map.
+	* @param outputFolder  The folder the image is saved to, ending in a slash.
+	* @pre                 buildCostMap() has been called on costMap and outputFolder exists.
+	* @post                The image is saved and shown. It stays on screen until the caller
+	*                      calls waitKey().
 	*/
 	void testColorMap(const CostMap& costMap, const string& outputFolder)
 	{
@@ -96,6 +121,12 @@ namespace tests
 
 	/*
 	* @brief Displays the edge map and saves it as edge_map.png.
+	*
+	* @param costMap       The cost map object holding the edge map.
+	* @param outputFolder  The folder the image is saved to, ending in a slash.
+	* @pre                 buildCostMap() has been called on costMap and outputFolder exists.
+	* @post                The image is saved and shown. It stays on screen until the caller
+	*                      calls waitKey().
 	*/
 	void testEdgeMap(const CostMap& costMap, const string& outputFolder)
 	{
@@ -106,6 +137,12 @@ namespace tests
 
 	/*
 	* @brief Displays the texture map and saves it as texture_map.png.
+	*
+	* @param costMap       The cost map object holding the texture map.
+	* @param outputFolder  The folder the image is saved to, ending in a slash.
+	* @pre                 buildCostMap() has been called on costMap and outputFolder exists.
+	* @post                The image is saved and shown. It stays on screen until the caller
+	*                      calls waitKey().
 	*/
 	void testTextureMap(const CostMap& costMap, const string& outputFolder)
 	{
@@ -116,6 +153,12 @@ namespace tests
 
 	/*
 	* @brief Displays the saliency map and saves it as saliency_map.png.
+	*
+	* @param costMap       The cost map object holding the saliency map.
+	* @param outputFolder  The folder the image is saved to, ending in a slash.
+	* @pre                 buildCostMap() has been called on costMap and outputFolder exists.
+	* @post                The image is saved and shown. It stays on screen until the caller
+	*                      calls waitKey().
 	*/
 	void testSaliencyMap(const CostMap& costMap, const string& outputFolder)
 	{
@@ -125,8 +168,15 @@ namespace tests
 	}
 
 	/*
-	* @brief Displays the cost map and saves it as cost_map.png.
-	* Values are scaled to 0 to 255 within the overlap mask.
+	* @brief Displays the cost map and saves it as cost_map.png. Values are scaled to 0 to 255
+	*        within the overlap mask.
+	*
+	* @param costMap       The cost map object.
+	* @param imageMask     The overlap mask.
+	* @param outputFolder  The folder the image is saved to, ending in a slash.
+	* @pre                 buildCostMap() has been called on costMap and outputFolder exists.
+	* @post                The image is saved and shown. It stays on screen until the caller
+	*                      calls waitKey().
 	*/
 	void testCostMap(const CostMap& costMap, const Mat& imageMask, const string& outputFolder)
 	{
@@ -137,9 +187,18 @@ namespace tests
 	}
 
 	/*
-	* @brief Builds the potential field from the seam start, then displays it and saves it as potential_field.png.
-	* Arrival times are shown with a JET color map, pixels outside the overlap are black,
-	* and the seam start is circled in white.
+	* @brief Builds the potential field from the seam start, then displays it and saves it as
+	*        potential_field.png. Arrival times are shown with a JET color map, pixels outside
+	*        the overlap are black, and the seam start is circled in white.
+	*
+	* @param costMap       The cost map object.
+	* @param imageMask     The overlap mask.
+	* @param start         The seam start point, in overlap space.
+	* @param outputFolder  The folder the image is saved to, ending in a slash.
+	* @pre                 buildCostMap() has been called on costMap, start lies inside the
+	*                      mask, and outputFolder exists.
+	* @post                The image is saved and shown. It stays on screen until the caller
+	*                      calls waitKey().
 	*/
 	void testPotentialField(const CostMap& costMap, const Mat& imageMask, Point start, const string& outputFolder)
 	{
@@ -161,9 +220,17 @@ namespace tests
 	}
 
 	/*
-	* @brief Finds, evaluates and optimizes the seam, printing its results before and after optimization.
-	* The first seam is drawn in red and the optimized seam in cyan, then the image is displayed
-	* and saved as seam.png.
+	* @brief Finds, evaluates and optimizes the seam, printing its results before and after
+	*        optimization. The first seam is drawn in red and the optimized seam in cyan, then
+	*        the image is displayed and saved as seam.png.
+	*
+	* @param seam          The seam object to run.
+	* @param leftOverlap   The left overlap the seams are drawn on.
+	* @param range         The number of seam points averaged when finding the truncation point.
+	* @param outputFolder  The folder the image is saved to, ending in a slash.
+	* @pre                 seam has been constructed and outputFolder exists.
+	* @post                seam holds the optimized seam. The image is saved and shown. It stays
+	*                      on screen until the caller calls waitKey().
 	*/
 	void testSeam(Seam& seam, const Mat& leftOverlap, int range, const string& outputFolder)
 	{
@@ -185,23 +252,33 @@ namespace tests
 	}
 
 	/*
-	* @brief Blends the images, saves the blend mask and blended image, and displays the blended image.
+	* @brief Blends the images, saves the blend mask and blended image, and displays the
+	*        blended image.
+	*
+	* @param blend         The blend object to run.
+	* @param outputFolder  The folder the images are saved to, ending in a slash.
+	* @pre                 blend was constructed with the final seam and outputFolder exists.
+	* @post                blend holds the blended image. The images are saved and the blended
+	*                      image is shown. It stays on screen until the caller calls waitKey().
 	*/
 	void testBlend(Blend& blend, const string& outputFolder)
 	{
 		blend.blendImages();
 
 		imwrite(outputFolder + "blend_mask.png", blend.getBlendMask());
-		//imshow("Blend mask", blend.getBlendMask());
+		imshow("Blend mask", blend.getBlendMask());
 
 		imwrite(outputFolder + "blended_image.png", blend.getBlendedImage());
-		//namedWindow("Blended image", WINDOW_NORMAL);
 		imshow("Blended image", blend.getBlendedImage());
 	}
 
 	/*
-	* @brief Aligns an image pair and saves the overlaps, the four feature maps, the cost map and the potential field.
-	* Each image is also displayed. Alignment and OpenCV errors are caught and printed.
+	* @brief Loads and aligns the pair, saves and displays both overlaps, builds the cost map,
+	*        then runs the four feature map tests, the cost map test and the potential field
+	*        test before waiting for a key.
+	*
+	* @pre   Both image paths are valid.
+	* @post  runtime_error and cv::Exception are caught and printed.
 	*/
 	void testFeatures(const string& leftPath, const string& rightPath, const string& outputFolder)
 	{
@@ -247,9 +324,12 @@ namespace tests
 	}
 
 	/*
-	* @brief Draws the optimized seam over an even mix of both overlaps and saves it as overlay.png.
-	* Misaligned areas appear doubled. The seam start and end are circled in yellow.
-	* Alignment and OpenCV errors are caught and printed.
+	* @brief Loads and aligns the pair, mixes both overlaps at half strength, then finds,
+	*        evaluates and optimizes the seam. The seam is drawn in red and its start and end
+	*        are circled in yellow.
+	*
+	* @pre   Both image paths are valid.
+	* @post  runtime_error and cv::Exception are caught and printed.
 	*/
 	void testOverlay(const string& leftPath, const string& rightPath, int range, const string& outputFolder)
 	{
@@ -295,8 +375,11 @@ namespace tests
 	}
 
 	/*
-	* @brief Aligns an image pair, then runs the seam and blend tests on it.
-	* Alignment and OpenCV errors are caught and printed.
+	* @brief Loads and aligns the pair, runs testSeam() to find the optimized seam, then
+	*        builds a Blend object from it and runs testBlend() before waiting for a key.
+	*
+	* @pre   Both image paths are valid.
+	* @post  runtime_error and cv::Exception are caught and printed.
 	*/
 	void testStitch(const string& leftPath, const string& rightPath, int range, const string& outputFolder)
 	{
@@ -340,10 +423,14 @@ namespace tests
 	}
 
 	/*
-	* @brief Runs the full pipeline on each image pair and writes one CSV row per pair.
-	* Records image size, overlap percentage, seam quality before and after optimization,
-	* truncation details and the time for each stage. Each stitched image is saved to
-	* OutputImages/<pair>/stitched.png. A failed pair has its error written to the status column.
+	* @brief Writes the CSV header, then for each pair times the alignment, seam finding,
+	*        evaluation, optimization and blending stages. The seam counts as truncated if
+	*        it changed, and the truncation index is the first point where the two seams
+	*        differ. The percent changes compare the optimized seam to the first seam.
+	*
+	* @pre   csvPath can be opened for writing.
+	* @post  A pair that fails to load or stitch gets a row with only its name and error.
+	*        Prints a message and returns without running any pair if the CSV cannot be opened.
 	*/
 	void testResults(const vector<string>& pairNames, const vector<string>& leftPaths,
 		const vector<string>& rightPaths, int range, const string& csvPath)

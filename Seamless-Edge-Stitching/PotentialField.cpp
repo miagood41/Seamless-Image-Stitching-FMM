@@ -16,8 +16,11 @@
 #include <cmath>
 
 /*
-* @brief Sets every arrival time to infinity and marks every pixel Far.
-* Pixels outside the overlap mask are marked Blocked.
+* @brief Stores the cost map, sets every arrival time to infinity and marks every pixel Far.
+*        Pixels outside the overlap mask are then marked Blocked.
+*
+* @pre   The mask is the same size as the cost map.
+* @post  costMap, arrivalTime and statusMap are set.
 */
 PotentialField::PotentialField(const Mat& costMap, const Mat& imageMask)
 	: costMap(costMap)
@@ -28,9 +31,14 @@ PotentialField::PotentialField(const Mat& costMap, const Mat& imageMask)
 }
 
 /*
-* @brief Builds the potential field with the fast marching method, spreading outward 
-*        from the seam start.
-* Returns the arrival time map. Blocked and unreached pixels stay infinite.
+* @brief Sets the start to time 0 and adds it to the narrow band. Each loop takes the pixel
+*        with the smallest time from the queue and marks it Alive, skipping pixels that are
+*        already Alive. Each of its 4-connected neighbors that is not Alive or Blocked gets a
+*        new arrival time, and is added to the queue if the time is lower than its current one.
+*        Runs until the queue is empty.
+*
+* @pre   start lies inside the mask.
+* @post  Returns a clone of arrivalTime so the caller cannot change the member.
 */
 Mat PotentialField::buildPotentialField(Point seamStart)
 {
@@ -77,8 +85,11 @@ Mat PotentialField::buildPotentialField(Point seamStart)
 }
 
 /*
-* @brief Returns the arrival time of a pixel if it is Alive.
-* Returns infinity if the pixel is out of bounds or not yet Alive.
+* @brief Returns infinity for a pixel outside the cost map or not yet Alive, so only
+*        final times are used in the arrival time calculation.
+*
+* @pre   None.
+* @post  The object is unchanged.
 */
 float PotentialField::getKnownTime(Point pixel) const
 {
@@ -98,9 +109,14 @@ float PotentialField::getKnownTime(Point pixel) const
 }
 
 /*
-* @brief Calculates a pixel's arrival time from its Alive neighbors, using the 
-*        cost map value as 1 / V.
-* Falls back to the cost plus the smaller of T1 and T2 when the two differ by at least the cost.
+* @brief Takes T1 as the smaller left or right neighbor time and T2 as the smaller up or
+*        down neighbor time, using the cost map value as 1 / V. When the cost is greater
+*        than the difference between T1 and T2, the time is
+*        (T1 + T2 + sqrt(2 * cost^2 - (T1 - T2)^2)) / 2. Otherwise it falls back to the cost
+*        plus the smaller of T1 and T2.
+*
+* @pre   The pixel is inside the cost map.
+* @post  Returns infinity if both T1 and T2 are infinite.
 */
 float PotentialField::calculateArrivalTime(Point pixel) const
 {

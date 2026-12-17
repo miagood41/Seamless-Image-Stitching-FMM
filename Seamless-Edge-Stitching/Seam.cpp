@@ -23,6 +23,9 @@ using std::min;
 
 /*
 * @brief Stores the left and right overlaps, the overlap mask, and the seam start and end points.
+*
+* @pre   None.
+* @post  Each input is copied into its member.
 */
 Seam::Seam(const Mat& leftImage, const Mat& rightImage, const Mat& imageMask, Point start, Point end)
 	: leftImage(leftImage), rightImage(rightImage), imageMask(imageMask), seamStart(start), seamEnd(end)
@@ -30,7 +33,10 @@ Seam::Seam(const Mat& leftImage, const Mat& rightImage, const Mat& imageMask, Po
 }
 
 /*
-* @brief Finds the seam across the full overlap from the seam start to the seam end and stores it.
+* @brief Finds the seam across the full overlap mask from seamStart to seamEnd and stores it.
+*
+* @pre   The inputs are stored.
+* @post  seam is set.
 */
 void Seam::findSeam()
 {
@@ -38,24 +44,30 @@ void Seam::findSeam()
 }
 
 /*
-* @brief Returns a seam from start to end within the masked region.
-* Builds a cost map and potential field for the region, then extracts the seam from the arrival times.
+* @brief Builds a cost map and potential field for the masked region, then extracts the
+*        seam from the arrival times by gradient descent.
+*
+* @pre   The start and end lie inside the region.
+* @post  Exceptions from the extraction are passed to the caller.
 */
-vector<Point> Seam::findSeam(const Mat& imageMask, Point start, Point end) const
+vector<Point> Seam::findSeam(const Mat& regionMask, Point start, Point end) const
 {
 	// Create cost map for the masked area
-	CostMap costMap(leftImage, rightImage, imageMask);
+	CostMap costMap(leftImage, rightImage, regionMask);
 	costMap.buildCostMap();
 
-	PotentialField field(costMap.getCostMap(), imageMask);
+	PotentialField field(costMap.getCostMap(), regionMask);
 	Mat arrival = field.buildPotentialField(start);
 
 	return extractSeam(arrival, start, end);
 }
 
 /*
-* @brief Extracts a seam by 8-connected greedy descent from the end back to the start.
-* Returns the seam ordered from start to end. Throws if a pixel has no lower neighbor.
+* @brief Starts at the end and moves to the lowest of the 8 neighbors until the start is
+*        reached, then reverses the path.
+*
+* @pre   The arrival time is 0 at the start.
+* @post  Throws std::runtime_error if no neighbor is lower than the current pixel.
 */
 vector<Point> Seam::extractGreedySeam(const Mat& arrivalTime, Point start, Point end) const
 {
@@ -107,11 +119,14 @@ vector<Point> Seam::extractGreedySeam(const Mat& arrivalTime, Point start, Point
 }
 
 /*
-* @brief Extracts a seam by sub-pixel gradient descent from the end back to the start, in 
-*        half pixel steps.
-* Falls back to the lowest 8-connected neighbor when a gradient step cannot be taken or
-* does not lower the arrival time.
-* Returns the seam ordered from start to end. Throws if no lower neighbor exists or the start is not reached.
+* @brief Starts at the end and steps half a pixel against the interpolated gradient. A step
+*        is taken only if it lowers the interpolated arrival time. Otherwise the path moves to
+*        the lowest 8-connected neighbor. Each new pixel is added to the path, and the path
+*        is reversed once it is within 1 pixel of the start.
+*
+* @pre   The arrival time is 0 at the start.
+* @post  Throws std::runtime_error if no neighbor is lower, or if the start is not reached
+*        within the step limit.
 */
 vector<Point> Seam::extractSeam(const Mat& arrivalTime, Point start, Point end) const
 {
@@ -183,8 +198,10 @@ vector<Point> Seam::extractSeam(const Mat& arrivalTime, Point start, Point end) 
 }
 
 /*
-* @brief Calculates the x and y gradients of the arrival time map.
-* Infinite pixels are left with a gradient of 0.
+* @brief Calculates the finite difference in x and y at every finite pixel.
+*
+* @pre   None.
+* @post  gradX and gradY are set. Infinite pixels keep a gradient of 0.
 */
 void Seam::calculateGradients(const Mat& arrivalTime, Mat& gradX, Mat& gradY) const
 {
@@ -205,9 +222,11 @@ void Seam::calculateGradients(const Mat& arrivalTime, Mat& gradX, Mat& gradY) co
 }
 
 /*
-* @brief Returns the finite difference of the arrival time at a pixel in the given direction.
-* Uses a central difference when both neighbors are valid, a one-sided difference when only one is,
-* and 0 when neither is.
+* @brief Uses a central difference when both neighbors are in bounds and finite, a one-sided
+*        difference when only one is, and 0 when neither is.
+*
+* @pre   The pixel is inside the map.
+* @post  The object is unchanged.
 */
 float Seam::calculateDifference(const Mat& arrivalTime, Point pixel, Point direction) const
 {
@@ -238,8 +257,11 @@ float Seam::calculateDifference(const Mat& arrivalTime, Point pixel, Point direc
 }
 
 /*
-* @brief Returns the arrival time at a sub-pixel position using bilinear interpolation.
-* Returns infinity if any of the four surrounding pixels is infinite.
+* @brief Clamps the position to the map, then weights the four surrounding arrival times by
+*        their distance from the position (bilinear interpolation).
+*
+* @pre   None.
+* @post  Returns infinity if any of the four surrounding pixels is infinite.
 */
 float Seam::interpolateTime(const Mat& arrivalTime, Point2f position) const
 {
@@ -266,7 +288,11 @@ float Seam::interpolateTime(const Mat& arrivalTime, Point2f position) const
 }
 
 /*
-* @brief Returns the gradient at a sub-pixel position using bilinear interpolation.
+* @brief Clamps the position to the map, then weights the four surrounding gradients by
+*        their distance from the position (bilinear interpolation).
+*
+* @pre   gradX and gradY are the same size.
+* @post  The object is unchanged.
 */
 Point2f Seam::interpolateGradient(const Mat& gradX, const Mat& gradY, Point2f position) const
 {
@@ -292,8 +318,11 @@ Point2f Seam::interpolateGradient(const Mat& gradX, const Mat& gradY, Point2f po
 }
 
 /*
-* @brief Returns the 8-connected neighbor with the lowest arrival time.
-* Returns the pixel itself if no neighbor is lower.
+* @brief Checks each of the 8 neighbors inside the map and keeps the one with the lowest
+*        arrival time.
+*
+* @pre   The pixel is inside the map.
+* @post  Returns the pixel itself if no neighbor is lower.
 */
 Point Seam::findLowestNeighbor(const Mat& arrivalTime, Point pixel) const
 {
@@ -323,7 +352,10 @@ Point Seam::findLowestNeighbor(const Mat& arrivalTime, Point pixel) const
 }
 
 /*
-* @brief Returns the mean of the values.
+* @brief Sums the values and divides by their count.
+*
+* @pre   values is not empty.
+* @post  The object is unchanged.
 */
 float Seam::calculateMean(const vector<float>& values) const
 {
@@ -336,8 +368,11 @@ float Seam::calculateMean(const vector<float>& values) const
 }
 
 /*
-* @brief Returns the SDSIM, (1 - SSIM) / 2, at each seam point.
-* SSIM is calculated with a 35x35 window.
+* @brief Calculates the SSIM map of the two grayscale overlaps with a 35x35 window, then
+*        converts the SSIM at each seam point to SDSIM, (1 - SSIM) / 2.
+*
+* @pre   seam is set.
+* @post  The object is unchanged.
 */
 vector<float> Seam::calculateSDSIM(const Mat& leftGray, const Mat& rightGray) const
 {
@@ -390,7 +425,10 @@ vector<float> Seam::calculateSDSIM(const Mat& leftGray, const Mat& rightGray) co
 }
 
 /*
-* @brief Returns the absolute grey level difference at each seam point, scaled to 0 to 1.
+* @brief Takes the absolute grey level difference at each seam point and divides it by 255.
+*
+* @pre   seam is set.
+* @post  The object is unchanged.
 */
 vector<float> Seam::calculateMAE(const Mat& leftGray, const Mat& rightGray) const
 {
@@ -405,7 +443,11 @@ vector<float> Seam::calculateMAE(const Mat& leftGray, const Mat& rightGray) cons
 }
 
 /*
-* @brief Evaluates the seam by calculating the SDSIM and MAE at each seam point and their means.
+* @brief Converts both overlaps to CV_32F grayscale, then calculates the SDSIM and MAE at
+*        each seam point and their means.
+*
+* @pre   seam is set.
+* @post  sdsim, mae, meanSDSIM and meanMAE are set.
 */
 void Seam::evaluateSeam()
 {
@@ -423,9 +465,12 @@ void Seam::evaluateSeam()
 }
 
 /*
-* @brief Returns the index of the first seam point where the windowed average of SDSIM * MAE reaches the threshold.
-* The threshold is mean SDSIM * mean MAE and the window spans range points centered on each point.
-* Returns the seam size if no point reaches the threshold.
+* @brief Averages SDSIM * MAE over a window of range points centered on each seam point,
+*        cut short at the seam ends. The threshold is mean SDSIM * mean MAE. Returns the
+*        first point where the average reaches the threshold.
+*
+* @pre   sdsim, mae, meanSDSIM and meanMAE are set.
+* @post  Returns the seam size if no point reaches the threshold.
 */
 int Seam::truncateSeam(int range) const
 {
@@ -460,8 +505,12 @@ int Seam::truncateSeam(int range) const
 }
 
 /*
-* @brief Returns a mask of the overlap pixels at or past the truncation point.
-* The dividing line passes through the truncation point, perpendicular to the line from seam start to seam end.
+* @brief Keeps each overlap pixel whose offset from the truncation point has a zero or
+*        positive dot product with the direction from seam start to seam end. The dividing
+*        line passes through the truncation point, perpendicular to that direction.
+*
+* @pre   imageMask, seamStart and seamEnd are set.
+* @post  The object is unchanged.
 */
 Mat Seam::findRemainingImage(Point truncation) const
 {
@@ -487,9 +536,13 @@ Mat Seam::findRemainingImage(Point truncation) const
 }
 
 /*
-* @brief Optimizes the seam by keeping it up to the truncation point and finding a new seam for the rest.
-* The new seam is found within the remaining region and the full seam is evaluated again.
-* The seam is unchanged if no truncation point is found.
+* @brief Keeps the seam up to the truncation point, finds a new seam from the truncation
+*        point to the seam end within the remaining region, and joins the two. The full seam
+*        is then evaluated again.
+*
+* @pre   sdsim, mae, meanSDSIM and meanMAE are set.
+* @post  seam and its metrics are updated. The seam is unchanged if no truncation point
+*        is found.
 */
 void Seam::optimizeSeam(int range)
 {
@@ -517,7 +570,9 @@ void Seam::optimizeSeam(int range)
 }
 
 /*
-* @brief Returns the seam points.
+* @brief Returns seam by value.
+* @pre   None.
+* @post  The object is unchanged.
 */
 vector<Point> Seam::getSeam() const
 {
@@ -525,7 +580,9 @@ vector<Point> Seam::getSeam() const
 }
 
 /*
-* @brief Returns the SDSIM at each seam point.
+* @brief Returns sdsim by value.
+* @pre   None.
+* @post  The object is unchanged.
 */
 vector<float> Seam::getSDSIM() const
 {
@@ -533,7 +590,9 @@ vector<float> Seam::getSDSIM() const
 }
 
 /*
-* @brief Returns the MAE at each seam point.
+* @brief Returns mae by value.
+* @pre   None.
+* @post  The object is unchanged.
 */
 vector<float> Seam::getMAE() const
 {
@@ -541,7 +600,9 @@ vector<float> Seam::getMAE() const
 }
 
 /*
-* @brief Returns the mean SDSIM of the seam.
+* @brief Returns meanSDSIM by value.
+* @pre   None.
+* @post  The object is unchanged.
 */
 float Seam::getMeanSDSIM() const
 {
@@ -549,7 +610,9 @@ float Seam::getMeanSDSIM() const
 }
 
 /*
-* @brief Returns the mean MAE of the seam.
+* @brief Returns meanMAE by value.
+* @pre   None.
+* @post  The object is unchanged.
 */
 float Seam::getMeanMAE() const
 {

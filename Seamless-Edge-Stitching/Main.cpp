@@ -68,8 +68,15 @@ bool loadImages(const string& file1, const string& file2, Mat& img1, Mat& img2)
 }
 
 /*
-* @brief Stitches two images and returns the blended result.
-* Runs alignment, seam finding, seam evaluation, seam optimization and blending in order.
+* @brief Stitches two images and returns the blended result. Runs alignment, seam finding,
+*        seam evaluation, seam optimization and blending in order.
+* 
+* @param img1  The left image.
+* @param img2  The right image.
+* @return      The stitched image on a shared canvas.
+* @pre         img1 and img2 are color images that overlap.
+* @post        img1 and img2 are unchanged. 
+*              Throws std::runtime_error or cv::Exception if a stage fails.
 */
 Mat stitchPair(const Mat& img1, const Mat& img2)
 {
@@ -93,7 +100,14 @@ Mat stitchPair(const Mat& img1, const Mat& img2)
 }
 
 /*
-* @brief Saves the stitched image to the given path, displays it and waits for a key press.
+* @brief Saves the stitched image to the given path, displays it and waits for
+*        a key press.
+* 
+* @param img   The stitched image.
+* @param path  The file path to save the image to.
+* @pre         img is not empty.
+* @post        Any missing folders in path are created and img is saved to path.
+*              The image is displayed until a key is pressed.
 */
 void outputStitched(const Mat& img, const string& path)
 {
@@ -104,8 +118,15 @@ void outputStitched(const Mat& img, const string& path)
 }
 
 /*
-* @brief Stitches each image pair and saves the result to OutputImages/<pair name>/output.jpg.
-* A pair that fails to load or stitch is skipped.
+* @brief Stitches each image pair and saves the result to
+*        OutputImages/<pair name>/output.jpg.
+* @param pairNames   The name of each pair, used for its output folder.
+* @param leftPaths   The file path of each pair's left image.
+* @param rightPaths  The file path of each pair's right image.
+* @pre               The three lists are the same length and list each pair in the same order.
+* @post              Each result is saved.
+*                    Each result is displayed until a key is pressed.
+*                    Each failed pair has an error printed.
 */
 void stitchPairs(const vector<string>& pairNames, const vector<string>& leftPaths,
 	const vector<string>& rightPaths)
@@ -134,14 +155,26 @@ void stitchPairs(const vector<string>& pairNames, const vector<string>& leftPath
 			std::cout << "OpenCV error: " << e.what() << std::endl;
 			continue;
 		}
+		catch (const std::exception& e)
+		{
+			std::cout << "Error: " << e.what() << std::endl;
+			continue;
+		}
 
 		outputStitched(output, "OutputImages/" + pairNames[i] + "/output.jpg");
 	}
 }
 
 /*
-* @brief Runs the overlay and stitch tests on each image pair in the lists, then writes the results CSV.
-* The lists can hold a single pair or several pairs.
+* @brief Runs overlay and stitch tests on each image pair in the lists, then writes 
+*        to the results CSV. The lists can hold a single pair or several pairs.
+* 
+* @param pairNames   The name of each pair, used for its output folder and CSV row.
+* @param leftPaths   The file path of each pair's left image.
+* @param rightPaths  The file path of each pair's right image.
+* @pre               The three lists are the same length and list each pair in the same order.
+* @post              Each pair's test images are saved to OutputImages/<pair name>/ and the
+*                    results are written to OutputImages/results.csv.
 */
 void runTests(const vector<string>& pairNames, const vector<string>& leftPaths,
 	const vector<string>& rightPaths)
@@ -162,37 +195,21 @@ void runTests(const vector<string>& pairNames, const vector<string>& leftPaths,
 /*
 * @brief Stitches the pair in LEFT_PATH and RIGHT_PATH and shows the result.
 * Holds the image pair lists used by stitchPairs and runTests.
+* 
+* @return      Returns 0 when the program finishes.
+* @pre         LEFT_PATH and RIGHT_PATH name two overlapping color images.
+* @post        The stitched result is saved to OutputImages/default/output.jpg and displayed.
+*              If the pair fails, its error is printed.
 */
 int main()
 {
 	// Default. Stitch a single pair of images in LEFT_PATH and RIGHT_PATH
-	Mat img1, img2, output;
-	if (!loadImages(LEFT_PATH, RIGHT_PATH, img1, img2))
-	{
-		return -1;
-	}
+	stitchPairs({ "default" }, { LEFT_PATH }, { RIGHT_PATH });
 
-	try
-	{
-		output = stitchPair(img1, img2);
-	}
-	catch (const std::runtime_error& e)
-	{
-		std::cout << "Stopped: " << e.what() << std::endl;
-		return -1;
-	}
-	catch (const cv::Exception& e)
-	{
-		std::cout << "OpenCV error: " << e.what() << std::endl;
-		return -1;
-	}
-
-	if (!output.empty())
-	{
-		outputStitched(output, "OutputImages/output.jpg");
-	}
+	// Tests outputs for a single pair in LEFT_PATH and RIGHT_PATH
+	//runTests({ "test" }, { LEFT_PATH }, { RIGHT_PATH });
 	
-	// Image Pairs. 
+	// Image Pairs. Uncomment code below to run multiple pairs of images
 	vector<string> pairNames = { "a", "b", "c", "d", "e", "f", "g", "h", "i" };
 	vector<string> leftPaths = {
 		"InputImages/067.jpg",
@@ -221,11 +238,7 @@ int main()
 	// * Uncomment to stitch every pair in the lists
 	//stitchPairs(pairNames, leftPaths, rightPaths);
 
-	// * Uncomment one of these to run the tests
-	// Tests on the single pair in LEFT_PATH and RIGHT_PATH
-	//runTests({ "test" }, { LEFT_PATH }, { RIGHT_PATH });
-	
-	// Tests on every pair in the lists
+	// Tests outputs on every pair in the lists
 	//runTests(pairNames, leftPaths, rightPaths);
 
 	return 0;

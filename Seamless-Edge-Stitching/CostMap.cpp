@@ -22,6 +22,9 @@
 
 /*
 * @brief Stores the left and right overlaps and the overlap mask used to build the cost map.
+*
+* @pre   None.
+* @post  Each input is copied into its member.
 */
 CostMap::CostMap(const Mat& leftOverlap, const Mat& rightOverlap, const Mat& imageMask)
 	: leftOverlap(leftOverlap), rightOverlap(rightOverlap), imageMask(imageMask)
@@ -29,8 +32,11 @@ CostMap::CostMap(const Mat& leftOverlap, const Mat& rightOverlap, const Mat& ima
 }
 
 /*
-* @brief Returns the Otsu threshold of the image within the overlap mask.
-* Only grey levels from 0 to maxLevel are searched.
+* @brief Builds the masked histogram of the image, then tests each grey level from 0 to
+*        maxLevel as a split. Returns the split with the largest between-class variance.
+*
+* @pre   image is 8-bit single channel and the same size as the mask.
+* @post  Returns 0 if every pixel falls in one class.
 */
 int CostMap::otsuThreshold(const Mat& image, int maxLevel) const
 {
@@ -83,8 +89,12 @@ int CostMap::otsuThreshold(const Mat& image, int maxLevel) const
 }
 
 /*
-* @brief Builds the color map from the color distance between the left and right overlaps.
-* The distance is taken between 5x5 local mean colors and scaled to 0 to 255 within the overlap mask.
+* @brief Takes the 5x5 local mean color of each overlap, then the Euclidean distance between
+*        the two means across the three channels. The distance is scaled to 0 to 255 within
+*        the overlap mask.
+*
+* @pre   Both overlaps are 3-channel BGR.
+* @post  colorMap is set.
 */
 void CostMap::calculateColorMap()
 {
@@ -113,10 +123,13 @@ void CostMap::calculateColorMap()
 }
 
 /*
-* @brief Builds the edge map by detecting Canny edges in both overlaps and keeping the maximum per pixel.
-* Each grayscale overlap is enhanced with lateral inhibition and Gaussian smoothed first.
-* The high Canny threshold is the Otsu threshold of the full range and the low threshold
-* is the Otsu threshold below the high one.
+* @brief Enhances each grayscale overlap with lateral inhibition, smooths it with a 3x3
+*        Gaussian, and detects edges with Canny. The high Canny threshold is the Otsu
+*        threshold of the full range and the low threshold is the Otsu threshold below the
+*        high one. The two edge maps are merged by taking the maximum per pixel.
+*
+* @pre   Both overlaps are 3-channel BGR.
+* @post  edgeMap is set.
 */
 void CostMap::calculateEdgeMap()
 {
@@ -161,9 +174,12 @@ void CostMap::calculateEdgeMap()
 }
 
 /*
-* @brief Builds the texture map from the absolute difference between the texture layers of both overlaps.
-* Each texture layer is the grayscale overlap minus its TV-L1 denoised cartoon layer.
-* The result is scaled to 0 to 255 within the overlap mask.
+* @brief Splits each grayscale overlap into a cartoon layer with TV-L1 denoising and a
+*        texture layer, the overlap minus its cartoon layer. The absolute difference between
+*        the two texture layers is scaled to 0 to 255 within the overlap mask.
+*
+* @pre   Both overlaps are 3-channel BGR.
+* @post  textureMap is set.
 */
 void CostMap::calculateTextureMap()
 {
@@ -188,8 +204,11 @@ void CostMap::calculateTextureMap()
 }
 
 /*
-* @brief Builds the saliency map from the fine grained static saliency of both overlaps.
-* The two maps are merged by taking the maximum per pixel and scaled to 0 to 255 within the overlap mask.
+* @brief Computes the fine grained static saliency of each overlap. The two maps are merged
+*        by taking the maximum per pixel and scaled to 0 to 255 within the overlap mask.
+*
+* @pre   Both overlaps are 3-channel BGR.
+* @post  saliencyMap is set.
 */
 void CostMap::calculateSaliencyMap()
 {
@@ -208,9 +227,12 @@ void CostMap::calculateSaliencyMap()
 }
 
 /*
-* @brief Calculates the weight of each feature map from the combined histogram of all four maps.
-* The threshold is the first grey level where L(t) / G(t) reaches ALPHA (Eq. 8). Each weight is
-* that map's share of the pixels below the threshold.
+* @brief Adds the masked histograms of the four feature maps into one histogram. The
+*        threshold is the first grey level where L(t) / G(t) reaches ALPHA (Eq. 8). Each
+*        weight is that map's share of the pixels below the threshold.
+*
+* @pre   All four feature maps are set.
+* @post  weights and threshold are set. Any earlier weights are cleared first.
 */
 void CostMap::calculateWeights()
 {
@@ -258,8 +280,11 @@ void CostMap::calculateWeights()
 }
 
 /*
-* @brief Builds the cost map as the weighted sum of the color, edge, texture and saliency maps.
-* Values are clamped to a minimum of 0.001 so 1 / cost is never infinite.
+* @brief Builds the four feature maps and their weights, then sums the weighted maps.
+*        Values are clamped to a minimum of 0.001 so 1 / cost is never infinite.
+*
+* @pre   The inputs are stored.
+* @post  costMap, the four feature maps, weights and threshold are set.
 */
 void CostMap::buildCostMap()
 {
@@ -286,7 +311,10 @@ void CostMap::buildCostMap()
 }
 
 /*
-* @brief Returns the cost map.
+* @brief Returns a clone of costMap so the caller cannot change the member.
+*
+* @pre   None.
+* @post  The object is unchanged.
 */
 Mat CostMap::getCostMap() const
 {
@@ -294,7 +322,10 @@ Mat CostMap::getCostMap() const
 }
 
 /*
-* @brief Returns the color map.
+* @brief Returns a clone of colorMap so the caller cannot change the member.
+*
+* @pre   None.
+* @post  The object is unchanged.
 */
 Mat CostMap::getColorMap() const
 {
@@ -302,7 +333,10 @@ Mat CostMap::getColorMap() const
 }
 
 /*
-* @brief Returns the edge map.
+* @brief Returns a clone of edgeMap so the caller cannot change the member.
+*
+* @pre   None.
+* @post  The object is unchanged.
 */
 Mat CostMap::getEdgeMap() const
 {
@@ -310,7 +344,10 @@ Mat CostMap::getEdgeMap() const
 }
 
 /*
-* @brief Returns the texture map.
+* @brief Returns a clone of textureMap so the caller cannot change the member.
+*
+* @pre   None.
+* @post  The object is unchanged.
 */
 Mat CostMap::getTextureMap() const
 {
@@ -318,7 +355,10 @@ Mat CostMap::getTextureMap() const
 }
 
 /*
-* @brief Returns the saliency map.
+* @brief Returns a clone of saliencyMap so the caller cannot change the member.
+*
+* @pre   None.
+* @post  The object is unchanged.
 */
 Mat CostMap::getSaliencyMap() const
 {

@@ -19,6 +19,9 @@
 
 /*
 * @brief Stores the canvases, masks, overlap ROI, corner sets and seam used for blending.
+*
+* @pre   The inputs come from one ImageAligner and the final seam.
+* @post  Each input is copied into its member.
 */
 Blend::Blend(const Mat& leftCanvas, const Mat& rightCanvas, const Mat& leftImageMask,
 	const Mat& imageMask, Rect ROI, const vector<Point2f>& leftCorners,
@@ -31,8 +34,11 @@ Blend::Blend(const Mat& leftCanvas, const Mat& rightCanvas, const Mat& leftImage
 }
 
 /*
-* @brief Returns the index of the overlap corner within 1 pixel of the given point.
-* The point is converted from overlap space to canvas space first. Returns -1 if no corner matches.
+* @brief Converts the point from overlap space to canvas space by adding the ROI origin,
+*        then returns the first overlap corner within 1 pixel of it.
+*
+* @pre   overlapCorners and ROI are set.
+* @post  Returns -1 if no corner is within 1 pixel.
 */
 int Blend::findCornerIndex(Point point) const
 {
@@ -52,7 +58,10 @@ int Blend::findCornerIndex(Point point) const
 }
 
 /*
-* @brief Returns true if the point is within half a pixel of any of the given corners.
+* @brief Compares the distance from the point to each corner against half a pixel.
+*
+* @pre   The point and corners are in the same space.
+* @post  Returns true at the first corner within half a pixel.
 */
 bool Blend::isCorner(Point2f point, const vector<Point2f>& corners) const
 {
@@ -64,10 +73,13 @@ bool Blend::isCorner(Point2f point, const vector<Point2f>& corners) const
 }
 
 /*
-* @brief Builds the blend mask, which marks the overlap pixels on the side of the seam taken
-*        from the left image.
-* A polygon is formed from the seam and the overlap corners between the seam end and seam start.
-* The mask is inverted if the filled side belongs to the right image, judged by which image's corners it holds.
+* @brief Forms a polygon from the seam and the overlap corners between the seam end and
+*        seam start, then fills it within the overlap mask.
+* The mask is inverted if the filled side belongs to the right image, judged by which
+* image's corners it holds.
+*
+* @pre   Both seam ends lie within 1 pixel of an overlap corner.
+* @post  blendMask is 255 on the left image's side of the seam and 0 elsewhere.
 */
 void Blend::buildMask()
 {
@@ -81,7 +93,7 @@ void Blend::buildMask()
 		throw std::runtime_error("Overlap corners do not match the seam start or seam end.");
 	}
 
-	int count = overlapCorners.size();
+	int count = (int)overlapCorners.size();
 
 	bool hasLeftCorner = false;
 	bool hasRightCorner = false;
@@ -120,8 +132,11 @@ void Blend::buildMask()
 }
 
 /*
-* @brief Composes the stitched image by placing the left canvas over the right canvas.
-* The right image is then restored on its side of the seam within the overlap.
+* @brief Places the left canvas over the right canvas within the left image mask, then
+*        restores the right image on its side of the seam within the overlap.
+*
+* @pre   blendMask is set.
+* @post  blendedImage holds the composed image without blending.
 */
 void Blend::composeImage()
 {
@@ -135,9 +150,12 @@ void Blend::composeImage()
 }
 
 /*
-* @brief Applies Poisson blending to clone the left side of the seam into the composed image.
+* @brief Clones the left side of the seam into the composed image with seamlessClone().
 * The right side mask is extended 5 pixels past the seam so the destination holds
 * right image values along the seam.
+*
+* @pre   blendedImage holds the composed image and blendMask is set.
+* @post  blendedImage holds the Poisson blended image.
 */
 void Blend::blendPoisson()
 {
@@ -167,6 +185,9 @@ void Blend::blendPoisson()
 
 /*
 * @brief Runs the blend steps in order: build the mask, compose the image, then Poisson blend.
+*
+* @pre   The inputs are stored.
+* @post  blendMask and blendedImage are set.
 */
 void Blend::blendImages()
 {
@@ -176,7 +197,10 @@ void Blend::blendImages()
 }
 
 /*
-* @brief Returns the blended image.
+* @brief Returns a clone of blendedImage so the caller cannot change the member.
+*
+* @pre   None.
+* @post  The object is unchanged.
 */
 Mat Blend::getBlendedImage() const
 {
@@ -184,7 +208,10 @@ Mat Blend::getBlendedImage() const
 }
 
 /*
-* @brief Returns the blend mask.
+* @brief Returns a clone of blendMask so the caller cannot change the member.
+*
+* @pre   None.
+* @post  The object is unchanged.
 */
 Mat Blend::getBlendMask() const
 {
