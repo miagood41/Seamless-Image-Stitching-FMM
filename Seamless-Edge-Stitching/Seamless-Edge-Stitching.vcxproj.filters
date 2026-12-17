@@ -38,15 +38,6 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <None Include="README.md" />
-    <None Include="Resources.md" />
-  </ItemGroup>
-  <ItemGroup>
-    <Image Include="bonsai.jpeg">
-      <Filter>Resource Files</Filter>
-    </Image>
-  </ItemGroup>
-  <ItemGroup>
     <ClInclude Include="ImageAligner.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -65,5 +56,16 @@
     <ClInclude Include="Tests.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="README.md">
+      <Filter>Resource Files</Filter>
+    </None>
+    <None Include="Implementation_of_Seamless_Image_Stitching_using_the_Fast_Marching_Method.pdf">
+      <Filter>Resource Files</Filter>
+    </None>
+    <None Include="AI-Useage.md">
+      <Filter>Resource Files</Filter>
+    </None>
   </ItemGroup>
 </Project>

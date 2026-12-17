@@ -1,10 +1,12 @@
-﻿# Project Title: Implementing seamless image stitching using a weighted fast marching technique.
+﻿# OpenCV Implementation of Seamless Image Stitching using the Fast Marching Method
 **Project Owner:** Mia Good \
-**Whitepaper:** https://ietresearch.onlinelibrary.wiley.com/doi/epdf/10.1049/ipr2.12925 
+**Course:** CSS 587, University of Washington Bothell \
 
-## Requirements to Run
-- 2 images, with an overlapping area
-- opencv_contrib 
+**Original Authors:** W. Pan, A. Li, Y. Wu, Z. Deng, and X. Liu \
+**Original Paper Title:** Research on seamless image stitching based on fast marching method
+https://ietresearch.onlinelibrary.wiley.com/doi/epdf/10.1049/ipr2.12925 
+
+This program stitches two overlapping images into one image. It reimplements the method of Pan et al. in C++ with OpenCV. The program finds a seam through the overlap of the two images using a cost map and the fast marching method, optimizes the seam, and blends the images along the seam with Poisson blending.
 
 
 ## An overall rough flow of the program is as follows:
@@ -26,7 +28,81 @@
 - Perform a seamline path optimization: evaluate, truncate, resolve.
 - Fuse the images along the seamline with Poisson fusion
 
-## Seamline path optimization
+## Requirements
+- C++17 compiler (developed with Visual Studio on Windows)
+- OpenCV 4.11 with the contrib modules (the `saliency` module is required)
+- OpenCV modules used: `core`, `imgproc`, `imgcodecs`, `highgui`, `features2d`, `calib3d`, `photo`, `saliency`
 
-Once the full seamline is found there may be some visual defects. These can be dealt with by optimizing the path of the pixels on the seamline that have a poor evaluation score. The average SDSIM and average MAE of the entire seamline are first calculated. Then the pixels on the seamline are evaluated one at a time, starting at the starting pixel of the original seamline. Each pixel's indicators (SDSIM and MAE) are averaged with its seamline neighbor's indicators. The evaluation proceeds until a pixel is found whose SDSIM $\times$ MAE product is greater than or equal to the product of the average SDSIM and average MAE for the entire seam. When a pixel is found that meets this criteria the seamline is truncated at that pixel and a new seamline is recalculated from the remaining section. The feature maps and weight cost map are recalculated for the truncated area, then FMM runs again from the truncated pixel to the original end point. 
+## Build
+1. Create a Visual Studio C++ console project and add all `.h` and `.cpp` files.
+2. Set the C++ language standard to ISO C++17 for all configurations (Project Properties > C/C++ > Language). The program uses `std::filesystem`.
+3. Add the OpenCV include and library directories and link the OpenCV libraries for the build configuration.
+4. Add the provided image dataset or your own images to test.
+5. To match the run times reported in the paper the project should be built and run in Release.
 
+## Folders
+- `InputImages/` holds the input images. It must be in the working directory.
+- `OutputImages/` holds the results. It is created by the program if it does not exist.
+
+The nine test pairs from Pan et al. are listed in `Main.cpp`:
+
+| Pair | Left image | Right image |
+|---|---|---|
+| a | 067.jpg | 068.jpg |
+| b | 023.jpg | 024.jpg |
+| c | 013.jpg | 014.jpg |
+| d | 029.jpg | 030.jpg |
+| e | 055.jpg | 056.jpg |
+| f | 059.jpg | 060.jpg |
+| g | 039.jpg | 040.jpg |
+| h | 002.png | 003.png |
+| i | 020.png | 021.png |
+
+## Usage
+
+Run the program with no arguments. By default, it stitches the pair set by `LEFT_PATH` and `RIGHT_PATH` at the top of `Main.cpp`, displays the result, and saves it to `OutputImages/default/output.jpg`. Press any key to close the window.
+
+Other runs are turned on by uncommenting lines at the end of `main()`:
+
+- `stitchPairs(pairNames, leftPaths, rightPaths)` stitches every pair in the lists and saves each result to `OutputImages/<pair name>/output.jpg`.
+- `runTests({ "test" }, { LEFT_PATH }, { RIGHT_PATH })` runs the tests on the default pair.
+- `runTests(pairNames, leftPaths, rightPaths)` runs the tests on every pair in the lists.
+
+The tests save their images to `OutputImages/<pair name>/` and write seam quality and timing results for every pair to `OutputImages/results.csv`. To also save the feature maps, cost map and potential field, uncomment `testFeatures` in `runTests()`.
+
+The left image of each pair is warped onto the right image's frame. Each pair must be listed with the left image first.
+
+## Files
+
+| File | Contents |
+|---|---|
+| `Main.cpp` | Program entry point. Loads images, stitches one or more pairs, and runs the tests. |
+| `ImageAligner.h/.cpp` | Aligns the images with SIFT matches and a RANSAC homography, places both on a shared canvas, and finds the overlap and the seam start and end points. |
+| `CostMap.h/.cpp` | Builds the color, edge, texture and saliency feature maps and combines them into a weighted cost map. |
+| `PotentialField.h/.cpp` | Builds the potential field over the cost map with the fast marching method. |
+| `Seam.h/.cpp` | Extracts the seam from the potential field by gradient descent, evaluates it with SDSIM and MAE, and optimizes it. |
+| `Blend.h/.cpp` | Joins the images along the seam and applies Poisson blending. |
+| `Tests.h/.cpp` | Test functions that display and save the results of each stage, and a batch test that writes results to a CSV file. |
+
+## Parameters
+
+| Parameter | Value | Location |
+|---|---|---|
+| Truncation range | 15 seam points | `RANGE` in `Main.cpp` |
+| Color window | 5 x 5 | `CostMap::calculateColorMap` |
+| Lateral inhibition radius, standard deviation, strength | 3, 1.5, 0.8 | `CostMap::calculateEdgeMap` |
+| TV-L1 lambda, iterations | 0.5, 30 | `CostMap::calculateTextureMap` |
+| Threshold ratio alpha | 0.3 | `ALPHA` in `CostMap.h` |
+| SSIM window | 35 x 35 | `Seam::calculateSDSIM` |
+| Gradient descent step | 0.5 px | `Seam::extractSeam` |
+| Poisson extension past the seam | 5 px | `Blend::blendPoisson` |
+
+## Limitations
+
+- The two image outlines must cross at exactly two points. Other pairs stop with an error message.
+- Alignment uses a single global homography, so pairs with large parallax can show doubled objects in the overlap.
+- The texture and saliency maps use TV-L1 denoising and fine-grained static saliency in place of the CLRP and GBVS methods of the original paper.
+
+## Reference
+
+[1] 

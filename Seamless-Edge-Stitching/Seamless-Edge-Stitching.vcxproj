@@ -149,25 +149,17 @@
     <ClCompile Include="Tests.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="Resources.md">
-      <SubType>
-      </SubType>
-    </None>
-    <None Include="README.md">
-      <SubType>
-      </SubType>
-    </None>
-  </ItemGroup>
-  <ItemGroup>
-    <Image Include="bonsai.jpeg" />
-  </ItemGroup>
-  <ItemGroup>
     <ClInclude Include="ImageAligner.h" />
     <ClInclude Include="Blend.h" />
     <ClInclude Include="CostMap.h" />
     <ClInclude Include="PotentialField.h" />
     <ClInclude Include="Seam.h" />
     <ClInclude Include="Tests.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="AI-Useage.md" />
+    <None Include="Implementation_of_Seamless_Image_Stitching_using_the_Fast_Marching_Method.pdf" />
+    <None Include="README.md" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
